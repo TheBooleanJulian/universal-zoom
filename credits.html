@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picture credits - Universal Zoom</title>
+<meta name="description" content="Owners, licences and sources of the pictures in Universal Zoom.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>try { const t = localStorage.getItem('uz-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<style>
+/* Tokens: Julian Unified UI (tbj-brand dist/tokens.css). */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #05060d; --surface: #0b0e1a; --surface-raised: #121629; --surface-overlay: #1a2040;
+  --line: #262d52; --line-strong: #6370b6; --ink: #e8ecff; --ink-muted: #9ca5d4; --ink-faint: #8089bd;
+  --cyan: #00e5ff; --magenta: #ff2bd6; --cyan-ink: #19e6ff; --magenta-ink: #ff6be2; --cyan-tint: rgba(0,229,255,.10);
+  --on-accent: #02101a; --elevation: 0 12px 32px rgba(0,0,0,.55);
+  --font-display: "Chakra Petch", "Rajdhani", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5ff; --surface: #ffffff; --surface-raised: #eaeefc; --surface-overlay: #dde3f9;
+  --line: #cdd4f0; --line-strong: #6c76a8; --ink: #0b1030; --ink-muted: #414a78; --ink-faint: #5a6391;
+  --cyan: #00c8e8; --magenta: #f01fc8; --cyan-ink: #00657d; --magenta-ink: #a8008a; --cyan-tint: rgba(0,101,125,.08);
+  --elevation: 0 12px 28px rgba(11,16,48,.16);
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme]) {
+  color-scheme: light;
+  --bg: #f3f5ff; --surface: #ffffff; --surface-raised: #eaeefc; --surface-overlay: #dde3f9;
+  --line: #cdd4f0; --line-strong: #6c76a8; --ink: #0b1030; --ink-muted: #414a78; --ink-faint: #5a6391;
+  --cyan: #00c8e8; --magenta: #f01fc8; --cyan-ink: #00657d; --magenta-ink: #a8008a; --cyan-tint: rgba(0,101,125,.08);
+  --elevation: 0 12px 28px rgba(11,16,48,.16);
+} }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 15px/24px var(--font-sans); padding: 24px 16px 48px; }
+main { max-width: 860px; margin: 0 auto; }
+h1 { font: 700 24px/32px var(--font-display); margin: 16px 0 8px; }
+p { max-width: 68ch; margin-bottom: 12px; color: var(--ink-muted); }
+a { color: var(--cyan-ink); }
+:focus-visible { outline: 2px solid var(--cyan-ink); outline-offset: 2px; }
+ul { list-style: none; padding: 0; margin-top: 24px; }
+li { display: flex; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+li > a { flex: 0 0 72px; height: 72px; display: grid; place-items: center; background: #05060d; border-radius: 6px; }
+img { max-width: 68px; max-height: 68px; }
+li div { min-width: 0; overflow-wrap: anywhere; }
+li span { display: block; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<main>
+<a href="index.html">Back to Universal Zoom</a>
+<h1>Picture credits</h1>
+<p>Thank you to everyone who shares their work freely. Each picture belongs to the owner named here and is used under the licence shown. None of them has endorsed this project.</p>
+<p>We cropped and resized every picture, and removed or faded some backgrounds. Our edited versions of CC BY-SA pictures are shared under the same licence as the original.</p>
+<p>Objects not listed here are drawn by the app. They are illustrations, not photos.</p>
+<ul id="list"></ul>
+<noscript><p>This list needs JavaScript. The same details are in <a href="photos.js">photos.js</a>.</p></noscript>
+</main>
+<script src="photos.js"></script>
+<script>
+const link = (text, href) => { const a = document.createElement('a'); a.textContent = text; a.href = href; return a; };
+for (const [id, p] of Object.entries(PHOTOS)) {
+  const li = document.createElement('li'), go = link('', 'index.html#' + id), img = new Image(), text = document.createElement('div'), by = document.createElement('span');
+  img.loading = 'lazy'; img.width = p.w; img.height = p.h; img.style.cssText = 'width:auto;height:auto'; img.src = `img/${id}.webp`; img.alt = 'See it in Universal Zoom: ' + p.title; go.append(img);
+  by.append(`${p.kind} by ${p.owner}, `, p.licenceUrl ? link(p.licence, p.licenceUrl) : p.licence);
+  text.append(link(p.title, p.source), by); li.append(go, text); document.getElementById('list').append(li);
+}
+</script>
+</body>
+</html>
