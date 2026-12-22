@@ -114,25 +114,26 @@ void main(){ tx=uSpan/uN; vec2 p=(uv-.5)*uSpan; float h,c,v,m,g,hx,hy,a,b,d,e;
 
 <script type="x-shader" id="scene">
 in vec2 uv; layout(location=0) out vec4 O; precision highp sampler2DArray;
-uniform sampler2DArray tA,tB; uniform sampler2D tF; uniform vec2 uRes,uJit; uniform vec3 uRo,uX,uY,uZ; uniform float uD,uTan,uN,uFocus,uSeed,uAp;
+uniform sampler2DArray tA,tB; uniform sampler2D tF; uniform vec2 uRes,uJit; uniform vec3 uRo,uX,uY,uZ; uniform float uD,uTan,uN,uFocus,uSeed,uAp,uFlip;
 uniform vec3 C[14],R[14],Q[52]; uniform vec4 G[40]; uniform float Gh[40]; uniform vec4 DR[14];
-const vec3 SUN=normalize(vec3(.38,.55,-.85)), KEY=normalize(vec3(-.55,.62,.62)); const vec3 ABS=vec3(1.75,.74,3.0);
+const vec3 SUN=normalize(vec3(.38,.55,-.85)), KEY=normalize(vec3(-.55,.62,.62)); vec3 KL=KEY,SL=SUN; float gS=1.; // the lights as the turning leaf sees them, and which face we look at: 1 underside, -1 upper side
+const vec3 ABS=vec3(1.75,.74,3.0);
 float px;
 struct S { float h; vec2 s; float c,gl,v,m; };
 S tap(vec2 p,float foot){ float r=max(max(abs(p.x),abs(p.y)),1e-9); float L=min(log2(.43*S0/r)*.5,log2(S0/(uN*foot))*.5+.9); L=clamp(L,0.,LEVELS-.001); 
   float i=floor(L),w=smoothstep(0.,.35,L-i); if(i<1.) w=1.; if(i>LEVELS-1.5) i=LEVELS-1.; float sp=S0*exp2(-2.*i),sq=sp*4.;
   float l1=max(log2(foot*uN/sp),0.); vec3 a=vec3(p/sp+.5,i),b=vec3(p/sq+.5,max(i-1.,0.));
   vec4 A=textureLod(tA,a,l1),B=textureLod(tB,a,l1); A.x*=sp; if(w<1.){ vec4 A2=textureLod(tA,b,max(l1-2.,0.)),B2=textureLod(tB,b,max(l1-2.,0.)); A2.x*=sq; A=mix(A2,A,w); B=mix(B2,B,w); }
-  S o; o.h=A.x;o.s=A.yz;o.c=A.w;o.gl=B.x;o.v=B.y;o.m=B.z; if(r>.5*S0) o.m=0.; return o; }
+  S o; o.h=A.x;o.s=A.yz;o.c=A.w;o.gl=B.x;o.v=B.y;o.m=B.z; if(r>.5*S0) o.m=0.; o.h*=gS; o.s*=gS; return o; }
 vec3 sky(vec3 d){ float u=d.y*.5+.5; vec3 c=mix(vec3(.10,.16,.05),vec3(.85,1.0,.95),smoothstep(.2,.95,u)); return c; }
 float dapple(vec2 p){ float n=fbm(p*26.+3.1,81u)+.35*vnoise(p*70.,82u); return mix(.20,1.12,smoothstep(-.30,.24,n+.16)); }
 vec3 shadeLeaf(vec2 p,S s,vec3 V,float sh){ vec3 N=normalize(vec3(-s.s*1.,1.)); float dp=dapple(p); { vec2 q=rot(2.3)*p*.9+vec2(.018,-.034); dp*=1.-.62*textureLod(tB,vec3(q/S0+.5,0.),2.6).z; q=rot(-.9)*p*1.1+vec2(-.05,.045); dp*=1.-.5*textureLod(tB,vec3(q/S0+.5,0.),3.6).z; dp=dp*1.12+.05; } // shadows of leaves higher up
-  float far=smoothstep(.16,.9,uD); float mic=smoothstep(1.4e-3,2.2e-4,uD); vec3 pale=mix(vec3(1.),vec3(1.05,.92,.62),s.v); vec3 T=exp(-max(s.c*(1.-.5*s.v),.05)*ABS)*pale; float wrap=pow(max(dot(-N,SUN)*1.1,0.),mix(1.6,2.6,mic))*1.12+.05;
-  vec3 col=T*vec3(2.05,1.85,1.25)*wrap*mix(dp,.78,mic)*mix(1.,.10,far);
-  vec3 alb=mix(vec3(.13,.21,.07),vec3(.36,.40,.20),s.v)*mix(1.15,.7,clamp(s.c-.6,0.,1.));
-  float kd=max(dot(N,KEY),0.)*sh; float ao=clamp(1.-.0*s.c,0.,1.); col+=alb*(vec3(.17,.22,.27)*(.6+.4*N.y)+vec3(1.25,1.15,1.)*mix(1.,1.9,mic)*mix(1.,2.3,far)*kd);
-  float a=mix(.46,.22,s.gl); vec3 H=normalize(V+KEY); float nh=max(dot(N,H),0.),a2=a*a; a2*=a2; float D=a2/(3.14*pow(nh*nh*(a2-1.)+1.,2.)); float F=.04+.96*pow(1.-max(dot(H,V),0.),5.);
-  col+=vec3(1.,1.02,1.05)*min(D*F*mix(.6,1.1,mic)*sh*max(dot(N,KEY),0.),2.5);
+  float far=smoothstep(.16,.9,uD); float top=gS<0.?1.:0.; s.v*=1.-.45*top; s.gl=mix(s.gl,.85,top); float mic=smoothstep(1.4e-3,2.2e-4,uD); vec3 pale=mix(vec3(1.),vec3(1.05,.92,.62),s.v); vec3 T=exp(-max(s.c*(1.-.5*s.v),.05)*ABS)*pale; float wrap=pow(max(dot(-N,SL)*1.1,0.),mix(1.6,2.6,mic))*1.12+.05;
+  vec3 col=T*vec3(2.05,1.85,1.25)*wrap*mix(dp,.78,mic)*mix(1.,.10,far)*mix(1.,.30,top);
+  vec3 alb=mix(vec3(.13,.21,.07),vec3(.36,.40,.20),s.v)*mix(1.15,.7,clamp(s.c-.6,0.,1.))*mix(vec3(1),vec3(.62,.78,.60),top);
+  float kd=max(dot(N,KL),0.)*sh; float ao=clamp(1.-.0*s.c,0.,1.); col+=alb*(vec3(.17,.22,.27)*(.6+.4*N.y)+vec3(1.25,1.15,1.)*mix(1.,1.9,mic)*mix(1.,2.3,far)*kd);
+  float a=mix(.46,.22,s.gl); vec3 H=normalize(V+KL); float nh=max(dot(N,H),0.),a2=a*a; a2*=a2; float D=a2/(3.14*pow(nh*nh*(a2-1.)+1.,2.)); float F=.04+.96*pow(1.-max(dot(H,V),0.),5.);
+  col+=vec3(1.,1.02,1.05)*min(D*F*mix(.6,1.1,mic)*sh*max(dot(N,KL),0.),2.5);
   vec3 Rf=reflect(-V,N); float fr=.03+.5*pow(1.-max(dot(N,V),0.),5.); col+=sky(Rf)*fr*.42; return col; }
 // soft foliage and sky behind the leaf
 vec3 backdrop(vec3 ro,vec3 rd){ vec2 b=rd.xy/max(-rd.z,.35); float g0=vnoise(b*1.3+4.,90u)+.5*vnoise(b*3.1,89u); vec3 col=mix(vec3(.008,.020,.006),vec3(.20,.30,.07),smoothstep(-.9,1.1,b.y*.5+b.x*.35+g0));
@@ -185,18 +186,22 @@ vec4 interior(vec3 o,vec3 d){ // o, d in micrometres around the target
     if(tgt&&!first) plastid(o,d,ta,tb,thr,acc,tHit);
     thr*=exp(-sum*vec3(.30,.11,.60)); thr*=exp(-(bf-bn)*vec3(.0035,.001,.006)); cur=bf; if(max(thr.x,max(thr.y,thr.z))<.02) break; }
   acc+=thr*lum(d,o); if(tHit<0.) tHit=200.; return vec4(acc,tHit); }
-bool surface(vec3 ro,vec3 rd,out float t,out S s){ float z0=ro.z-HS; if(z0<-6e-6||rd.z>-.03) return false; float b=clamp(.26*uD,7e-6,.006); float a=max((z0-b)/-rd.z,0.),e=(z0+b)/-rd.z; float st=(e-a)/34.; t=a+st*uSeed; float pt=a; bool hit=false,above=true;
+bool surface(vec3 ro,vec3 rd,out float t,out S s){ float z0=ro.z-HS; if(z0<-6e-6||rd.z>-.012) return false; float b=clamp(.26*uD,7e-6,.006); float a=max((z0-b)/-rd.z,0.),e=(z0+b)/-rd.z; float st=(e-a)/34.; t=a+st*uSeed; float pt=a; bool hit=false,above=true;
   for(int i=0;i<35;i++){ vec3 p=ro+rd*t; s=tap(p.xy,px*t); bool ab=p.z-HS>s.h; if(!ab&&above&&s.m>.2){ hit=true; break; } above=ab; pt=t; t+=st; } if(!hit) return false;
   float lo=pt,hi=t; for(int i=0;i<6;i++){ t=.5*(lo+hi); vec3 p=ro+rd*t; s=tap(p.xy,px*t); if(p.z-HS<s.h) hi=t; else lo=t; } t=hi; s=tap((ro+rd*t).xy,px*t); return true; }
-float shadow(vec3 p,float foot){ float sh=1.,L=.10*uD; for(int i=1;i<=9;i++){ float d=L*float(i*i)/81.; vec3 q=p+KEY*d; float h=tap(q.xy,foot).h; sh=min(sh,1.-clamp((h-(q.z-HS))/(d*.35+foot),0.,1.)); } return .25+.75*sh; }
+float shadow(vec3 p,float foot){ float sh=1.,L=.10*uD; for(int i=1;i<=9;i++){ float d=L*float(i*i)/81.; vec3 q=p+KL*d; float h=tap(q.xy,foot).h; sh=min(sh,1.-clamp((h-(q.z-HS))/(d*.35+foot),0.,1.)); } return .25+.75*sh; }
 void main(){ px=2.*uTan/uRes.y; vec2 n=(uv*2.-1.)+uJit*2./uRes; n.x*=uRes.x/uRes.y; vec3 rd=normalize(uZ+uTan*(n.x*uX+n.y*uY)); vec3 ro=uRo; float t; S s; vec3 col; float dist;
+  vec3 wo=ro,wd=rd; if(uFlip>0.){ // turn the leaf about its own stalk by turning everything else the other way
+    vec3 ax=vec3(cos(.62),-sin(.62),0.),c0=vec3(-.01354,-.01897,HS); float c=cos(uFlip),k=sin(uFlip);
+    #define TURN(v) ((v)*c+cross(ax,v)*k+ax*dot(ax,v)*(1.-c))
+    ro=c0+TURN(ro-c0); rd=TURN(rd); KL=TURN(KEY); SL=TURN(SUN); if(ro.z<HS){ gS=-1.; ro.z=2.*HS-ro.z; rd.z=-rd.z; KL.z=-KL.z; SL.z=-SL.z; } SL.z=-abs(SL.z); }
   bool hit=surface(ro,rd,t,s); vec3 p=ro+rd*t; float m=hit?smoothstep(.25,.75,s.m)*smoothstep(7.,3.5,uD):0.; vec3 under=vec3(0); float ud=t;
-  if(m<1.){ bool in_=length((ro+rd*((ro.z-HS)/-rd.z)).xy)<6e-5||ro.z<HS; if(in_){ vec4 q=interior(ro*1e6,rd); under=q.rgb; ud=q.a*1e-6; } else { float fw=smoothstep(.10,.34,uD); vec4 fb=fw>0.?texture(tF,uv):vec4(0); under=fw<1.?mix(backdrop(ro,rd),fb.rgb,fw):fb.rgb; ud=mix(uD*6.,uD/max(1.-fb.a/uAp,.02),fw); } }
+  if(m<1.){ bool in_=uD<.02&&(length((ro+rd*((ro.z-HS)/-rd.z)).xy)<6e-5||ro.z<HS); if(in_){ vec4 q=interior(ro*1e6,rd); under=q.rgb; ud=q.a*1e-6; } else { float fw=smoothstep(.10,.34,uD); vec4 fb=fw>0.?texture(tF,uv):vec4(0); under=fw<1.?mix(backdrop(wo,wd),fb.rgb,fw):fb.rgb; ud=mix(uD*6.,uD/max(1.-fb.a/uAp,.02),fw); } }
   col=under; dist=ud;
   if(m>0.){ float foot=px*t; float sh=shadow(p,foot); 
-    float cs=1.,glow=0.; for(int i=0;i<14;i++){ vec4 d=DR[i]; float r=length(p.xy-d.xy)/d.w; cs*=mix(.62,1.,smoothstep(.75,1.25,r)); vec2 cc=p.xy-d.xy-vec2(-.35,-.45)*d.w; glow+=.8*exp(-dot(cc,cc)/(d.w*d.w*.10)); }
+    float cs=1.,glow=0.; for(int i=0;i<14;i++){ vec4 d=DR[i]; float r=length(p.xy-d.xy)/d.w; if(uFlip>0.) break; cs*=mix(.62,1.,smoothstep(.75,1.25,r)); vec2 cc=p.xy-d.xy-vec2(-.35,-.45)*d.w; glow+=.8*exp(-dot(cc,cc)/(d.w*d.w*.10)); }
     vec3 c=shadeLeaf(p.xy,s,-rd,sh)*cs*(1.+glow); 
-    if(uD>2.5e-4) for(int i=0;i<14;i++){ vec4 d=DR[i]; vec3 cc=vec3(d.xy,HS+d.z+d.w*.42); vec3 oc=(ro-cc)/vec3(1,1,.86); vec3 q=rd/vec3(1,1,.86); float A=dot(q,q),B=dot(oc,q),K=dot(oc,oc)-d.w*d.w,D=B*B-A*K; if(D<0.) continue; float a=(-B-sqrt(D))/A; if(a<0.||a>t) continue; 
+    if(uD>2.5e-4&&uFlip<=0.) for(int i=0;i<14;i++){ vec4 d=DR[i]; vec3 cc=vec3(d.xy,HS+d.z+d.w*.42); vec3 oc=(ro-cc)/vec3(1,1,.86); vec3 q=rd/vec3(1,1,.86); float A=dot(q,q),B=dot(oc,q),K=dot(oc,oc)-d.w*d.w,D=B*B-A*K; if(D<0.) continue; float a=(-B-sqrt(D))/A; if(a<0.||a>t) continue; 
       vec3 P=ro+rd*a,N=normalize((P-cc)/vec3(1,1,.74)); vec3 rr=refract(rd,N,.75); vec3 bp=P+rr*max((P.z-HS-d.z)/max(-rr.z,.12),0.); S ss=tap(bp.xy,px*a*1.6); vec3 inner=shadeLeaf(bp.xy,ss,-rd,1.); vec2 fc=(bp.xy-d.xy)/d.w; float lens=.62+1.5*exp(-dot(fc+vec2(.38,.45),fc+vec2(.38,.45))*3.2); 
       float f=.02+.98*pow(1.-max(dot(-rd,N),0.),5.); vec3 rf=reflect(rd,N); vec3 e=sky(rf)*1.1+vec3(26.)*smoothstep(.990,.996,dot(rf,KEY))+vec3(2.2)*smoothstep(.93,.96,dot(rf,normalize(vec3(.55,.5,.7)))); float edge=smoothstep(0.,.06,D/(B*B+1e-20)*1e9); c=mix(inner*lens,e,f); t=a; }
     col=mix(under,c,m); dist=mix(ud,t,m); }
@@ -317,14 +322,15 @@ const STOPS = [ // camera distance in metres, title, text
   [3e3, 'The forest', 'About 20 square kilometres of trees. From here on the scene is a 3D model, planted roughly where the satellite saw forest.'],
   [150, 'Treetops', 'Each bump is the crown of one tree, spread out to catch as much light as it can.'],
   [12, 'A rain tree', 'Its umbrella-shaped crown can grow wider than a tennis court is long.'],
-  [1.2, 'Sprays of leaves', 'Rain tree leaves fold up at night and before rain.'],
-  [.2, 'One leaf', 'The wind has turned this one over, so we see its underside. Sunlight glows through from behind.'],
+  [1.5, 'Sprays of leaves', 'We are above the tree, so these are the upper sides: darker and glossier, made to catch sun. Watch the leaf in the middle.'],
+  [.36, 'Turning a leaf over', 'We need the underside. On most trees that is where the pores are, shaded from the sun so the leaf loses less water.'],
+  [.13, 'The underside', 'Paler, with raised veins. Sunlight glows through from the other side.'],
   [.05, 'One leaflet', 'About 4 cm long. Veins carry water in and sugar out.'],
   [.007, 'Net of veins', 'The finest veins split the leaf into tiny plots, so no cell is far from water.'],
-  [5e-4, 'Leaf skin', 'Clear cells that lock together like jigsaw pieces. The oval pairs are pores called stomata.'],
+  [5e-4, 'Leaf skin', 'Still the underside. Clear cells lock together like jigsaw pieces, and the oval pairs are pores called stomata.'],
   [1.15e-4, 'A stoma', 'Two guard cells bend to open a gap about 9 micrometres wide. Carbon dioxide goes in and water vapour comes out.'],
-  [4.0e-5, 'Air space', 'Inside, loosely packed cells sit in moist air. The green discs are chloroplasts.'],
-  [1.1e-5, 'Chloroplast', 'About 6 micrometres long. Each cell holds dozens.'],
+  [4.0e-5, 'Spongy mesophyll', 'Loosely packed cells with moist air between them. The tightly packed palisade cells are further in, near the sunny side.'],
+  [1.1e-5, 'Chloroplast', 'One of the green discs inside the cell, about 6 micrometres long. Each cell holds dozens.'],
   [2.2e-6, 'Stacks that catch light', 'Flat membrane bags, piled up like coins. From here down things are smaller than light waves, so all colour is a guess.'],
   [2.6e-7, 'The membrane', 'Packed with proteins that collect light. Each three-part cluster is one light-harvesting complex.'],
   [1.2e-8, 'Light-harvesting complex', 'The detailed one in the middle shows real atom positions, measured with X-rays. Its bright green parts are chlorophyll.'],
@@ -453,7 +459,7 @@ function render() {
   const tex = (p, list) => list.forEach(([n, type, t], i) => { bind(i, type, t); gl.uniform1i(p.u(n), i); }), A2 = gl.TEXTURE_2D_ARRAY, T2 = gl.TEXTURE_2D; let out = T.scene;
   const isFar = d > .1, isLeaf = d < 7 && d > 5e-8, isMol = d < 1.5e-6; // which parts of the world can be seen from here
   if (isFar) { const f = P.far; eye(f); tex(f, [['tA', A2, tA], ['tB', A2, tB], ['tC', A2, tC], ['tE', A2, tE], ['tG', T2, tG], ['tW', T2, tW]]); draw(f, T.far.f, w, h); out = T.far; }
-  if (isLeaf) { const s = P.scene; eye(s); tex(s, [['tA', A2, tA], ['tB', A2, tB], ['tF', T2, T.far.t]]); gl.uniform1f(s.u('uFocus'), d); draw(s, T.scene.f, w, h); out = T.scene; }
+  if (isLeaf) { const s = P.scene; eye(s); tex(s, [['tA', A2, tA], ['tB', A2, tB], ['tF', T2, T.far.t]]); gl.uniform1f(s.u('uFocus'), d); gl.uniform1f(s.u('uFlip'), Math.PI * ss(Math.log(.20), Math.log(.44), Math.log(d))); draw(s, T.scene.f, w, h); out = T.scene; }
   if (isMol) { drawAtoms(c, d, w, h, jx, jy); const m = P.molshade, nm = d * 1e9; eye(m); gl.uniform3fv(m.u('uRo'), c.nm); gl.uniform1f(m.u('uD'), nm); gl.uniform1f(m.u('uMix'), 1 - ss(Math.log(700), Math.log(1400), Math.log(nm))); gl.uniform1f(m.u('uSolo'), 1 - ss(Math.log(55), Math.log(140), Math.log(nm))); gl.uniform4fv(m.u('AT'), cloud[0]); gl.uniform4fv(m.u('AK'), cloud[1]); tex(m, [['t0', T2, T.scene.t], ['t1', T2, T.g.t], ['t2', T2, T.g.t2]]); draw(m, T.comp.f, w, h); out = T.comp; }
   const k = P.acc; gl.useProgram(k.p); bind(0, gl.TEXTURE_2D, out.t); bind(1, gl.TEXTURE_2D, T.a.t); gl.uniform1i(k.u('t0'), 0); gl.uniform1i(k.u('t1'), 1); gl.uniform1f(k.u('uK'), 1 / Math.min(still, 48)); draw(k, T.b.f, w, h); [T.a, T.b] = [T.b, T.a];
   const f = P.dof; gl.useProgram(f.p); bind(0, gl.TEXTURE_2D, T.a.t); gl.uniform1i(f.u('t0'), 0); gl.uniform2f(f.u('uRes'), w, h); gl.uniform1f(f.u('uMax'), .027); draw(f, T.dof.f, w, h); bind(0, gl.TEXTURE_2D, T.dof.t); gl.generateMipmap(gl.TEXTURE_2D);
