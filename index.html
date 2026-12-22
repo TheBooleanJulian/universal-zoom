@@ -830,10 +830,12 @@ function drawChip(W, H, cx, cy, M, z, names) {
 }
 
 /* ---------- Photos: real images where a free one exists, the drawing otherwise. ---------- */
-const photoImg = {};
+const photoImg = {}, photoFails = {};
 function loadPhoto(id) {
   if (!PHOTOS[id] || photoImg[id]) return;
-  const i = photoImg[id] = new Image(); i.onload = () => { i.ready = true; dirty = true; }; i.src = `img/${id}.webp`;
+  const i = photoImg[id] = new Image(); i.onload = () => { i.ready = true; dirty = true; };
+  i.onerror = () => { if ((photoFails[id] = (photoFails[id] || 0) + 1) < 5) setTimeout(() => { delete photoImg[id]; dirty = true; }, 3000 * photoFails[id]); }; // patchy Wi-Fi: try again
+  i.src = `img/${id}.webp`;
 }
 function paint(o) {
   loadPhoto(o.id); const i = photoImg[o.id]; if (!i?.ready) return o.draw();
