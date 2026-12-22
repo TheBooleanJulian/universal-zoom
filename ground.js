@@ -1,21 +1,21 @@
 /* The forest clearing: someone with a phone beside a puddle. Three of the four dives start here. Metres, from a point on the ground. */
 const GROUND = {
-  at: [26, -14, -22], phone: [.02, .40, 1.22], hand: [.108, .325, 1.262], puddle: [-.55, .95, 0],
+  at: [26, -14, -22], phone: [.02, .40, 1.22], hand: [.1185, .3025, 1.268], puddle: [-.55, .95, 0],
   glsl: { ground: `
-in vec2 uv; out vec4 O; uniform sampler2D tF,tG; uniform vec2 uRes,uJit; uniform vec3 uRo,uX,uY,uZ; uniform float uD,uTan,uSeed,uAp; uniform vec3 uPh,uHa;
+in vec2 uv; out vec4 O; uniform sampler2D tF,tG; uniform vec2 uRes,uJit; uniform vec3 uRo,uX,uY,uZ; uniform float uD,uTan,uSeed,uAp; uniform vec3 uPh,uHa; uniform vec4 uJ[40];
 const vec3 KEY=normalize(vec3(-.55,.62,.62)); const vec2 PU=vec2(-.55,.95); float px; uniform int uZero;
 float cap(vec3 p,vec3 a,vec3 b,float r0,float r1){ vec3 pa=p-a,ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h)-mix(r0,r1,h); }
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float ell(vec3 p,vec3 r){ float k0=length(p/r),k1=length(p/(r*r)); return k0*(k0-1.)/k1; }
 float rbox(vec3 p,vec3 b,float r){ vec3 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r; }
-float hands(vec3 p){ // the right hand points at the screen, the left holds the phone from below
-  vec3 q=p-uHa; if(length(q-vec3(-.03,.03,-.03))>.30) return length(q-vec3(-.03,.03,-.03))-.22;
-  float d=ell(rot(.0)[0].x*(q-vec3(0.,0.,-.0165))*1.,vec3(.0415,.050,.0165));
-  { vec3 a=vec3(-.026,.036,-.013),k=vec3(-.052,.066,-.016),t=uPh-uHa+vec3(.004,-.028,.0075); d=smin(d,cap(q,a*vec3(.6,0.,1.),a,.0125,.0108),.014); d=smin(d,cap(q,a,k,.0100,.0088),.008); d=smin(d,cap(q,k,t,.0086,.0072),.004); }
-  for(int i=0;i<3;i++){ float f=float(i); vec3 a=vec3(-.006+.0165*f,.046-.005*f,-.0145-.0015*f),k=a+vec3(-.006+.003*f,.027,-.012),t=k+vec3(-.010,-.004,-.022); d=smin(d,cap(q,a*vec3(1.,.2,1.),a,.0118,.0105),.012); d=smin(d,cap(q,a,k,.0098,.0088),.008); d=smin(d,cap(q,k,t,.0086,.0076),.005); }
-  d=smin(d,cap(q,vec3(-.026,-.022,-.022),vec3(-.052,.008,-.036),.0135,.0105),.014); d=smin(d,cap(q,vec3(-.052,.008,-.036),vec3(-.060,.032,-.040),.0100,.0085),.006);
-  d=smin(d,cap(q,vec3(.012,-.045,-.022),vec3(.085,-.150,-.050),.0245,.033),.026);
-  vec3 l=p-uPh; d=min(d,ell(l-vec3(-.004,-.030,-.026),vec3(.046,.056,.017))); for(int i=0;i<4;i++){ float f=float(i); vec3 b=vec3(.036,-.062+.021*f,-.022),t=vec3(.0405,-.058+.0215*f,-.0015); d=smin(d,cap(l,b,t,.0088,.0074),.008); } d=smin(d,cap(l,vec3(-.040,-.052,-.020),vec3(-.044,-.016,-.004),.0125,.0098),.012); d=min(d,cap(l,vec3(-.044,-.016,-.004),vec3(-.030,.010,.0065),.0098,.0082)); d=smin(d,cap(l,vec3(-.012,-.075,-.030),vec3(-.12,-.185,-.058),.0245,.033),.026); return d; }
+vec3 hnd(vec3 q){ return vec3(.854*q.x+.52*q.y,-.52*q.x+.854*q.y,q.z); } // right hand: across towards the little finger, along towards the fingertips, up
+float hands(vec3 p){ // the right hand taps the screen, the left holds the phone from below. Joints come from GROUND.joints
+  vec3 q=p-uHa; if(length(q-vec3(-.05,.03,-.04))>.30) return length(q-vec3(-.05,.03,-.04))-.22;
+  vec3 h=hnd(q),b=h; float w=.0285+.0105*smoothstep(-.055,.018,h.y); b.z+=.0130+4.2*h.x*h.x; float R=rbox(b+vec3(0.,.006,0.),vec3(w,.047,.0130),.0125);
+  for(int i=0;i<3;i++){ float m=-.029+.0205*float(i); float u=(h.x-m*(h.y+.075)/.117)/.0026; R-=.0011*exp(-u*u)*smoothstep(-.004,.028,h.y)*smoothstep(-.02,-.008,h.z); }
+  R=smin(R,cap(q,vec3(.021,-.036,-.0175),vec3(.085,-.150,-.050),.0215,.034),.020); R=smin(R,cap(h,vec3(-.014,-.036,-.024),vec3(-.036,.000,-.028),.0150,.0120),.016);
+  vec3 l=p-uPh; float L=ell(l-vec3(-.004,-.034,-.030),vec3(.043,.052,.0165)); L=smin(L,cap(l,vec3(-.022,-.074,-.032),vec3(-.12,-.185,-.058),.0225,.034),.024); L=smin(L,cap(l,vec3(-.024,-.066,-.030),vec3(-.046,-.040,-.017),.0185,.0125),.014);
+  for(int i=uZero;i<10;i++){ vec4 a=uJ[i*4],c=uJ[i*4+1],e=uJ[i*4+2],t=uJ[i*4+3]; float k=smin(smin(cap(q,a.xyz,c.xyz,a.w,c.w),cap(q,c.xyz,e.xyz,c.w*1.03,e.w),.0025),cap(q,e.xyz,t.xyz,e.w*1.02,t.w),.0025); float g=.0022+.0110*smoothstep(.026,.002,length(q-a.xyz)); if(i<5) R=smin(R,k,g); else L=smin(L,k,g); } return min(R,L); }
 float hat(vec3 p){ vec3 q=p-vec3(0.,.015,1.665); q.yz=rot(-.16)*q.yz; float r=length(q.xy); float crown=max(ell(q-vec3(0,0,-.02),vec3(.106,.118,.115)),-(q.z+.035)); float b=length(vec2(max(r-.178,0.),q.z+.030+.30*max(r-.09,0.)+.006*sin(atan(q.y,q.x)*3.+.6)))-.0035; b=max(b,.09-r); return smin(crown,b,.014); }
 vec2 body(vec3 p){ vec3 c=p-vec3(0.,.05,.9); if(length(c.xy)>.75) return vec2(length(c.xy)-.6,0.); vec2 r=vec2(1e3,0.); float d=hat(p); if(d<r.x) r=vec2(d,1.); 
   float s=1e3; { vec3 q=p; float w=.0035*vnoise(q.xz*22.+q.y*9.,402u)+.006*vnoise(vec2(q.x*9.+q.y*5.,q.z*13.),403u); s=ell(q-vec3(0,-.01,1.20),vec3(.172,.118,.30)); s=smin(s,cap(q,vec3(-.155,-.01,1.425),vec3(.155,-.01,1.425),.062,.062),.10); s=smin(s,cap(q,vec3(.175,-.005,1.415),vec3(.262,.015,1.20),.058,.060),.05); s=smin(s,cap(q,vec3(-.175,-.005,1.415),vec3(-.235,.015,1.20),.058,.060),.05); s+=w; } if(s<r.x) r=vec2(s,2.);
@@ -36,7 +36,11 @@ void main(){ px=2.*uTan/uRes.y; vec2 n2=(uv*2.-1.)+uJit*2./uRes; n2.x*=uRes.x/uR
   float t=max((ro.z-1.95)/-rd.z,.0),tg=ro.z/-rd.z; float m=0.; bool hit=false; for(int i=0;i<90;i++){ vec2 b=body(ro+rd*t); if(b.x<max(px*t*.6,2e-5)){ hit=true; m=b.y; break; } t+=b.x*(b.x<.03?.75:.9); if(t>tg+.05) break; }
   hit=hit&&t<tg; vec3 col; float dist; float s1; { float t1=hit?t:tg; vec3 q=ro+rd*t1; s1=shade(q+(hit?normalize(KEY-rd)*.005:vec3(0,0,.004))); } if(hit){ vec3 p=ro+rd*t; float e=max(px*t,m==3.?1.2e-4:4e-4); vec3 N=vec3(0); float ao=1.; for(int i=uZero;i<8;i++){ vec3 o=i<4?.5773*(2.*vec3(((i+3)>>1)&1,(i>>1)&1,i&1)-1.)*e:N*.012*float((i-3)*(i-3)); float v=body(p+o).x; if(i<4) N+=o*v; else { float h=length(o); ao-=max(h-v,0.)/h*.17; } if(i==3) N=normalize(N); } float kd=dot(N,KEY); ao=clamp(ao,.15,1.); float sh=s1*mix(1.,sun(p.xy+KEY.xy*-p.z),.55); vec3 H=normalize(KEY-rd); float fr=pow(1.-max(dot(N,-rd),0.),5.);
     vec3 al; float sp=0.,gl=30.; if(m==1.){ float w=sin((p.x+p.y)*520.)*sin((p.x-p.y)*520.); al=mix(vec3(.46,.36,.21),vec3(.56,.46,.30),.5+.5*w*smoothstep(.0014,.0005,px*t)); float r=length((p-vec3(0.,.015,0.)).xy); al*=mix(1.,.35,smoothstep(.004,.0,abs(r-.112)-.007)); al*=.9+.1*sin(r*900.)*smoothstep(.0016,.0006,px*t); } else if(m==2.){ al=vec3(.055,.16,.21)*(1.+.12*vnoise(p.xy*600.,471u)*smoothstep(.002,.0006,px*t)); } else if(m==4.) al=vec3(.10,.095,.075); else if(m==5.) al=vec3(.16,.15,.15);
-    else if(m==3.){ vec3 q=p-uHa; al=vec3(.50,.285,.185); al*=1.+.07*vnoise(p.xy*70.,472u)+.05*vnoise(p.xy*240.,473u); float vn=smoothstep(.0032,.0006,abs(q.x-.012-.010*sin(q.y*70.+.6)-.12*q.y))*step(length(q),.055); al=mix(al,al*vec3(.80,.90,1.04),vn*.30); vec3 tip=uPh+vec3(.004,-.028,.0075); float nail=smoothstep(.0068,.0055,length((p-tip-vec3(.0012,-.002,.004))*vec3(1.05,.75,.9))); al=mix(al,vec3(.66,.40,.31),nail); float cr=fbm(p.xy*vec2(340.,260.),474u); N=normalize(N+.10*cr*vec3(1,1,0)*smoothstep(.0012,.0003,px*t)); kd=dot(N,KEY); sp=.30+.5*nail; gl=mix(24.,90.,nail); }
+    else if(m==3.){ vec3 q=p-uHa; al=vec3(.50,.285,.185); al*=1.+.07*vnoise(p.xy*70.,472u)+.05*vnoise(p.xy*240.,473u); vec3 h=hnd(q); float vn=smoothstep(.0030,.0006,abs(h.x-.006-.006*sin(h.y*75.+.6)-.10*h.y))*step(length(q),.055); al=mix(al,al*vec3(.82,.92,1.03),vn*.26);
+      float nail=0.,cre=0.,red=0.,fine=smoothstep(.0012,.0003,px*t); for(int i=uZero;i<10;i++){ vec3 a=uJ[i*4].xyz,c=uJ[i*4+1].xyz,e=uJ[i*4+2].xyz,t=uJ[i*4+3].xyz; float rt=uJ[i*4+3].w; vec3 T=normalize(t-e),B=normalize(e-c); vec3 up=i>5?vec3(.93,0.,.37):vec3(0,0,1); if(i==0) up=vec3(-.50,.80,.45); vec3 Q=normalize(up-T*dot(up,T)),W=cross(T,Q),v=q-t;
+        float tip=i>0&&i<4?0.:smoothstep(.25,.45,dot(v,Q)/rt)*step(length(v),rt*1.8); float x=abs(dot(v,W))/(rt*.74),y=(dot(v,T)+rt*.10)/(rt*.98); float n=smoothstep(1.,.90,pow(pow(x,3.5)+pow(abs(y),3.5),.2857))*tip; if(n>nail){ nail=n; } float rim=smoothstep(.16,.0,abs(pow(pow(x,3.5)+pow(abs(y),3.5),.2857)-1.02))*tip; cre=max(cre,rim*.55); red+=.55*smoothstep(rt*2.,rt*.6,length(v));
+        for(int j=0;j<2;j++){ vec3 J=j==0?c:e,A=j==0?normalize(normalize(c-a)+B):normalize(B+T); vec3 u=q-J; float s=dot(u,A); float near=smoothstep(.0135,.0105,length(u)); red+=.35*smoothstep(.013,.004,length(u)); if(i<6) cre=max(cre,near*smoothstep(.0042,.0022,abs(s))*smoothstep(.45,.95,sin(s*3300.+1.5+2.2*vnoise(u.xy*420.,476u)))*.42*fine); } red+=.18*smoothstep(.014,.004,length(q-a)); }
+      al=mix(al,al*vec3(1.08,.80,.76),clamp(red,0.,1.)*.55); al*=1.-.55*cre; al=mix(al,vec3(.62,.40,.32),nail*.85); float cr=fbm(p.xy*vec2(340.,260.),474u); N=normalize(N+.10*cr*vec3(1,1,0)*smoothstep(.0012,.0003,px*t)*(1.-nail)); kd=dot(N,KEY); sp=.30+.5*nail; gl=mix(24.,90.,nail); }
     if(m==6.){ vec3 q=p-uPh; vec2 s=q.xy; al=vec3(.02); vec3 em=vec3(0); if(N.z>.7){ vec2 b=abs(s)-vec2(.0338,.0728)+.0045; float in_=smoothstep(.0003,-.0003,length(max(b,0.))-.0045); // the phone is showing this same zoom
           vec2 g=(s-vec2(0.,.008))/.0255; float r=length(g); if(r<1.){ vec3 v=vec3(g,sqrt(1.-r*r)); v.yz=rot(.05)*v.yz; float lon=atan(v.x,v.z)+1.81,lat=asin(clamp(v.y,-1.,1.)); vec3 e0=pow(textureLod(tG,vec2(fract(lon/6.2831853+.5),.5-lat/3.14159265),1.).rgb,vec3(2.2)); em=e0*2.6*max(dot(v,normalize(vec3(-.4,.4,.85))),.05); em+=vec3(.05,.16,.45)*pow(r,9.); } else em=vec3(.10,.26,.65)*exp(-(r-1.)*16.); em+=vec3(0.,.80,1.)*(smoothstep(.0009,.0006,abs(s.y+.052))*step(abs(s.x),.024)*(s.x<-.006?1.:.25)+smoothstep(.0022,.0019,length(s-vec2(-.006,-.052)))); em*=in_*(1.-smoothstep(.0021,.0018,length(s-vec2(0.,.0655)))); }
       vec3 R=reflect(rd,N); col=al*(SUN*max(kd,0.)*sh+SKY*ao)*.5+em*1.5+trees(vec3(R.xy,abs(R.z)))*(.035+.6*fr)*ao; }
@@ -50,6 +54,18 @@ void main(){ px=2.*uTan/uRes.y; vec2 n2=(uv*2.-1.)+uJit*2./uRes; n2.x*=uRes.x/uR
     else col+=wet*(1.-lt.a*.6)*trees(reflect(rd,normalize(mix(N,vec3(0,0,1),.5))))*.045;
     dist=t; float R=length(p.xy-vec2(-.1,.4))+.7*vnoise(p.xy*1.7,495u); float keep=max(smoothstep(9.5,7.,R),smoothstep(9.,4.,uD)); col*=mix(1.,.40,smoothstep(2.6,8.,R)); col=mix(bg.rgb,col,keep*smoothstep(75.,42.,uD)); if(keep<.5) { O=vec4(col,bg.a); return; } }
   float coc=uAp*(dist-uD)/max(dist,1e-9)*smoothstep(30.,3.,uD); O=vec4(min(max(col,0.),40.),clamp(coc,-1.,1.)); }` },
-  set(p) { gl.uniform3fv(p.u('uPh'), GROUND.phone); gl.uniform3fv(p.u('uHa'), GROUND.hand); },
+  set(p) { gl.uniform3fv(p.u('uPh'), GROUND.phone); gl.uniform3fv(p.u('uHa'), GROUND.hand); gl.uniform4fv(p.u('uJ'), GROUND.joints); },
+  // Ten digits, four joints each: position in the hand's or phone's own axes, then radius. Bone lengths are typical adult ones.
+  get joints() {
+    const R = ([x, y, z, r]) => [.854 * x - .52 * y, .52 * x + .854 * y, z, r], L = ([x, y, z, r]) => [x + this.phone[0] - this.hand[0], y + this.phone[1] - this.hand[1], z + this.phone[2] - this.hand[2], r];
+    const right = [[[-.029, .042, -.0125, .0112], [-.0389, .0840, -.0032, .0090], [-.0425, .1008, -.0215, .0079], [-.0446, .1085, -.0405, .0070]], // index, on the screen
+      [[-.008, .046, -.0120, .0115], [-.0085, .0835, -.0335, .0094], [-.0080, .0760, -.0630, .0084], [-.008, .059, -.075, .0075]],
+      [[.012, .041, -.0135, .0110], [.0135, .0745, -.0370, .0090], [.0130, .0665, -.0640, .0080], [.012, .050, -.075, .0072]],
+      [[.030, .030, -.0175, .0098], [.0335, .0555, -.0375, .0080], [.0320, .0490, -.0570, .0071], [.030, .037, -.065, .0064]],
+      [[-.036, .000, -.0280, .0122], [-.0480, .0140, -.0280, .0104], [-.0530, .0430, -.0290, .0095], [-.0490, .0660, -.0330, .0082]]]; // thumb
+    const left = [[[-.046, -.040, -.0170, .0125], [-.0500, -.0290, -.0100, .0106], [-.0475, -.0010, .0020, .0096], [-.0310, .0190, .0088, .0082]], // thumb, over the edge of the screen
+      ...[-.056, -.037, -.017, .003].map((y, i) => { const k = [.88, 1, 1.04, 1][i]; return [[.020, y - .006, -.0270, .0092 * k], [.0415, y, -.0225, .0085 * k], [.0455, y + .004, -.0085, .0079 * k], [.0395, y + .007, .0030, .0071 * k]]; })];
+    return [...right.flat().map(R), ...left.flat().map(L)].flat();
+  },
   stops: [[60, 'A clearing', 'A gap in the trees beside the rain tree. Someone has stopped for a moment.'], [6, 'A person, a phone, a puddle', 'We are about as high as a second-floor window, looking down on a hat. All three hold a world of their own.']]
 };
