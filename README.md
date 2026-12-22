@@ -10,12 +10,6 @@ Inspired by Cary Huang's [The Scale of the Universe 2](https://htwins.net/scale2
 
 ![Nine frames: surveyed galaxies, the Milky Way, Earth, a phone, transistors, a human cell, DNA on its spool, pond life and water molecules](docs/screenshots/frames.jpg)
 
-## Screenshots
-
-![Things about ten metres across: a giraffe, a person, a guitar and an FM radio wave](docs/screenshots/universe.png)
-
-![Inside a chip: a processor die about one centimetre wide](docs/screenshots/inside-a-chip.png)
-
 ## Use
 
 Open `index.html` in a browser with WebGL 2. No install, no build step, no libraries. It works offline apart from the brand fonts.
