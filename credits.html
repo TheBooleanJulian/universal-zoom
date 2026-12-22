@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Picture credits - Universal Zoom</title>
-<meta name="description" content="Owners, licences and sources of the pictures in Universal Zoom.">
+<title>Credits - Universal Zoom</title>
+<meta name="description" content="Owners, licences and sources of the data and pictures in Universal Zoom.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -42,6 +42,8 @@ h1 { font: 700 24px/32px var(--font-display); margin: 16px 0 8px; }
 p { max-width: 68ch; margin-bottom: 12px; color: var(--ink-muted); }
 a { color: var(--cyan-ink); }
 :focus-visible { outline: 2px solid var(--cyan-ink); outline-offset: 2px; }
+h2 { font: 700 19px/28px var(--font-display); margin-top: 28px; }
+footer { margin-top: 32px; }
 ul { list-style: none; padding: 0; margin-top: 24px; }
 li { display: flex; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 li > a { flex: 0 0 72px; height: 72px; display: grid; place-items: center; background: #05060d; border-radius: 6px; }
@@ -53,27 +55,33 @@ li span { display: block; color: var(--ink-muted); }
 <body>
 <main>
 <a href="index.html">Back to Universal Zoom</a>
-<h1>Picture credits</h1>
-<p>Thank you to everyone who shares their work freely. Each picture belongs to the owner named here and is used under the licence shown. None of them has endorsed this project.</p>
+<h1>Credits</h1>
+<p>Thank you to everyone who shares their work freely. Each picture and data set belongs to the owner named here and is used under the licence shown. None of them has endorsed this project.</p>
 <p>We cropped and resized every picture, and removed or faded some backgrounds. Our edited versions of CC BY-SA pictures are shared under the same licence as the original.</p>
-<p>Objects not listed here are drawn by the app. They are illustrations, not photos.</p>
-<h2 id="earth-to-atom">Earth to atom</h2>
+<p>Universal Zoom was inspired by Cary Huang's <a href="https://htwins.net/scale2/">The Scale of the Universe 2</a>.</p>
+<h2 id="earth-to-atom">The continuous zoom</h2>
 <ul>
+  <li><div><a href="https://doi.org/10.1088/0067-0049/199/2/26">43,395 galaxies</a><span>Measured positions from the 2MASS Redshift Survey, Huchra and others, Astrophysical Journal Supplement 2012, through the VizieR catalogue service. Distances are worked out from redshift, and we pulled clusters together to undo the stretching that causes.</span></div></li>
+  <li><div><a href="https://github.com/astronexus/HYG-Database">15,462 stars</a><span>HYG star database by David Nash, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. We picked out and repacked part of it, and that part (in <a href="space-data.js">space-data.js</a>) stays under the same licence.</span></div></li>
+  <li><div><a href="https://www.eso.org/public/images/eso1339e/">Milky Way from above</a><span>NASA/JPL-Caltech/ESO/R. Hurt. An artist's picture based on survey data, because nobody has been outside to photograph it.</span></div></li>
   <li><div><a href="https://earthdata.nasa.gov/gibs">Earth and clouds</a><span>Blue Marble and VIIRS imagery (14 August 2023) from NASA's Global Imagery Browse Services, public domain. We picked the clouds out of the VIIRS picture.</span></div></li>
   <li><div><a href="https://cloudless.eox.at">Southeast Asia and Singapore from above</a><span>EOxCloudless by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Cropped, resized and recoloured; open sea evened out.</span></div></li>
   <li><div><a href="https://www.rcsb.org/structure/1RWT">Light-harvesting complex and chlorophyll</a><span>Protein Data Bank entry 1RWT, measured from spinach by Liu and others, Nature 2004, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Colours are ours.</span></div></li>
+  <li><div><a href="https://www.rcsb.org/structure/1KX5">DNA on its spool</a><span>Protein Data Bank entry 1KX5, human DNA on frog proteins, measured by Davey and others, Journal of Molecular Biology 2002, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Colours are ours.</span></div></li>
 </ul>
-<p>The trees, leaf, cells and membranes in between are drawn by the app.</p>
-<h2>Universe and chip</h2>
+<p>Everything else is a 3D model made by the app from typical published sizes: the large-scale web beyond the surveyed galaxies, trees, person, skin, cells, chip and pond life.</p>
+<h2>Traditional view</h2>
+<p>Objects not listed here are illustrations drawn by the app.</p>
 <ul id="list"></ul>
 <noscript><p>This list needs JavaScript. The same details are in <a href="photos.js">photos.js</a>.</p></noscript>
+<footer><p>Built by TheBooleanJulian</p></footer>
 </main>
 <script src="photos.js"></script>
 <script>
 const link = (text, href) => { const a = document.createElement('a'); a.textContent = text; a.href = href; return a; };
 for (const [id, p] of Object.entries(PHOTOS)) {
-  const li = document.createElement('li'), go = link('', 'index.html#' + id), img = new Image(), text = document.createElement('div'), by = document.createElement('span');
-  img.loading = 'lazy'; img.width = p.w; img.height = p.h; img.style.cssText = 'width:auto;height:auto'; img.src = `img/${id}.webp`; img.alt = 'See it in Universal Zoom: ' + p.title; go.append(img);
+  const li = document.createElement('li'), go = link('', 'traditional.html#' + id), img = new Image(), text = document.createElement('div'), by = document.createElement('span');
+  img.loading = 'lazy'; img.width = p.w; img.height = p.h; img.style.cssText = 'width:auto;height:auto'; img.src = `img/${id}.webp`; img.alt = 'See it in the traditional view: ' + p.title; go.append(img);
   by.append(`${p.kind} by ${p.owner}, `, p.licenceUrl ? link(p.licence, p.licenceUrl) : p.licence);
   text.append(link(p.title, p.source), by); li.append(go, text); document.getElementById('list').append(li);
 }

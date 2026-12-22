@@ -3,11 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const html = read('traditional.html');
 const src = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
 const photos = readFileSync(new URL('../photos.js', import.meta.url), 'utf8');
-const { PHOTOS, OBJ, sci, plain, big, realmAt, REALMS, CHIP_REALMS, KIND, nearestTo, byId } =
-  new Function(photos + src + ';return { PHOTOS, OBJ, sci, plain, big, realmAt, REALMS, CHIP_REALMS, KIND, nearestTo, byId }')();
+const { PHOTOS, OBJ, sci, plain, big, realmAt, REALMS, KIND, nearestTo, byId } =
+  new Function(photos + src + ';return { PHOTOS, OBJ, sci, plain, big, realmAt, REALMS, KIND, nearestTo, byId }')();
 
 test('objects are complete, unique and span Planck length to observable universe', () => {
   assert.equal(new Set(OBJ.map(o => o.id)).size, OBJ.length);
@@ -37,10 +38,8 @@ test('sizes read correctly', () => {
 });
 
 test('realms cover every zoom level in order', () => {
-  for (const list of [REALMS, CHIP_REALMS]) {
-    for (let i = 1; i < list.length; i++) assert.ok(list[i][0] > list[i - 1][0]);
-    assert.ok(realmAt(list, -36) && realmAt(list, 28));
-  }
+  for (let i = 1; i < REALMS.length; i++) assert.ok(REALMS[i][0] > REALMS[i - 1][0]);
+  assert.ok(realmAt(REALMS, -36) && realmAt(REALMS, 28));
 });
 
 test('nearest object skips the ones being compared', () => {
@@ -60,19 +59,57 @@ test('every photo belongs to an object, has its file and is fully credited', () 
   assert.equal(readdirSync(new URL('../img', import.meta.url)).filter(f => f.endsWith('.webp')).length, Object.keys(PHOTOS).length);
 });
 
-test('the leaf dive has captions in order, inside its zoom range, and one scene per shader', () => {
-  const leaf = readFileSync(new URL('../leaf.html', import.meta.url), 'utf8');
-  const script = leaf.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/)[1];
-  new Function(script); // parses
-  const STOPS = new Function('return ' + script.match(/const STOPS = (\[[\s\S]*?\]);\r?\nconst TOP/)[1])();
-  const [top, end] = ['TOP', 'END'].map(n => +script.match(new RegExp(n + ' = Math\\.log\\(([^)]+)\\)'))[1]);
-  assert.ok(STOPS[0][0] <= top && STOPS.at(-1)[0] >= end);
-  for (let i = 1; i < STOPS.length; i++) assert.ok(STOPS[i][0] < STOPS[i - 1][0]);
-  for (const id of ['lib', 'bake', 'grove', 'far', 'scene', 'beadV', 'bead', 'molshade', 'dof', 'acc', 'grade']) assert.ok(leaf.includes(`<script type="x-shader" id="${id}">`), id);
+const page = read('index.html'), main = page.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/)[1];
+const { SPACE, GROUND, WORLDS } = new Function(['space.js', 'ground.js', 'worlds.js', 'phone.js', 'cell.js', 'water.js'].map(read).join('\n') + ';return { SPACE, GROUND, WORLDS }')();
+
+test('every way in has captions in order, from the edge of the universe to its own end', () => {
+  new Function(main); // parses
+  const list = (name, next) => new Function('SPACE', 'return ' + main.match(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\]);\\r?\\n${next}`))[1])(SPACE);
+  const trunk = list('TRUNK', 'const LEAF_STOPS'), leaf = list('LEAF_STOPS', 'const TOP');
+  const top = +main.match(/TOP = Math\.log\(([^)]+)\)/)[1], split = +main.match(/SPLIT = Math\.log\(([^)]+)\)/)[1];
+  assert.deepEqual(Object.keys(WORLDS), ['leaf', 'phone', 'cell', 'water']);
+  assert.ok(trunk[0][0] <= top && trunk.at(-1)[0] >= split);
+  for (const [k, w] of Object.entries(WORLDS)) {
+    const stops = [...trunk, ...(k === 'leaf' ? leaf : [...GROUND.stops, ...w.stops])];
+    for (let i = 1; i < stops.length; i++) assert.ok(stops[i][0] < stops[i - 1][0], `${k}: ${stops[i][1]}`);
+    for (const s of stops) assert.ok(s[1] && s[2], s[1]);
+    assert.ok(stops.at(-1)[0] >= w.end, k);
+    assert.ok(page.includes(`data-way="${k}"`) && w.name && w.hint, k);
+  }
+});
+
+test('each way in hands over from layer to layer without a gap', () => {
+  for (const k of ['phone', 'cell', 'water']) {
+    const w = WORLDS[k]; assert.ok(w.layers.length >= 2 && w.target.length === 3, k);
+    for (const [i, l] of w.layers.entries()) { assert.ok(l.in[0] > l.in[1], k); if (i) assert.ok(l.in[0] < w.layers[i - 1].in[1], k); }
+    for (const p of [w.tilt, w.spin]) for (let i = 1; i < p.length; i++) assert.ok(p[i][0] < p[i - 1][0], k);
+  }
+});
+
+test('the page has its shaders, footer, credits and a link to the traditional view', () => {
+  for (const id of ['lib', 'bake', 'grove', 'far', 'scene', 'beadV', 'bead', 'molshade', 'dof', 'acc', 'grade']) assert.ok(page.includes(`<script type="x-shader" id="${id}">`), id);
+  for (const p of [page, html, read('credits.html')]) assert.ok(p.includes('Built by TheBooleanJulian'));
+  for (const p of [page, html]) assert.ok(p.includes('href="credits.html"'));
+  assert.ok(page.includes('href="traditional.html"') && html.includes('href="index.html"'));
+  for (const src of ['HYG', '2MASS', '1RWT', '1KX5', 'EOX', 'R. Hurt', 'htwins.net']) assert.ok(read('credits.html').includes(src), src);
+  for (const [, f] of page.matchAll(/<script src="([^"]+)"/g)) assert.ok(existsSync(new URL('../' + f, import.meta.url)), f);
+});
+
+test('the star, galaxy and DNA data are complete', () => {
+  const size = s => Buffer.from(s, 'base64').length;
+  const { SKY, NUCLEOSOME } = new Function(read('space-data.js') + read('dna-data.js') + ';return { SKY, NUCLEOSOME }')();
+  assert.ok(15462 === size(SKY.stars.m) && 43395 === size(SKY.galaxies.m));
+  for (const o of [SKY.stars, SKY.galaxies]) assert.ok(size(o.p) === 4 * size(o.m) && size(o.d) === 2 * size(o.m));
+  assert.equal(Buffer.from(SKY.milkyway, 'base64').subarray(8, 12).toString(), 'WEBP');
+  const raw = k => new Uint8Array(Buffer.from(NUCLEOSOME[k], 'base64')), type = raw('type'), xyz = new Int16Array(raw('xyz').buffer);
+  assert.equal(xyz.length, type.length * 3);
+  // the target: a phosphorus atom of the DNA, held by four oxygen atoms about 0.15 nm away
+  assert.equal(type[0], 7);
+  assert.equal([...type.keys()].filter(i => type[i] === 6 && Math.hypot(xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]) < 175).length, 4);
 });
 
 test('the measured protein and the satellite pictures are complete', () => {
-  const src = readFileSync(new URL('../leaf-data.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../earth-data.js', import.meta.url), 'utf8');
   const { EARTH, LHC } = new Function(src + '; return { EARTH, LHC };')();
   for (const k of ['globe', 'clouds', 'l0', 'l1', 'l2', 'l3', 'l4', 'l5']) assert.equal(Buffer.from(EARTH[k], 'base64').subarray(8, 12).toString(), 'WEBP', k);
   const raw = k => new Uint8Array(Buffer.from(LHC[k], 'base64')), type = raw('type'), xyz = new Int16Array(raw('xyz').buffer), part = new Uint16Array(raw('part').buffer);
