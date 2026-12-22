@@ -1,0 +1,13 @@
+.git
+.github
+.wrangler
+.claude
+node_modules
+tests
+README.md
+wrangler.jsonc
+.assetsignore
+.gitignore
+desktop.ini
+Thumbs.db
+.DS_Store
