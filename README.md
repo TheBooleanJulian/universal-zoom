@@ -4,6 +4,12 @@ Zoom through the scale of everything, from the Planck length to the observable u
 
 Live at https://universal-zoom.thebooleanjulian.dev
 
+## Screenshots
+
+![Things about ten metres across: a giraffe, a person, a guitar and an FM radio wave](docs/screenshots/universe.png)
+
+![Inside a chip: a processor die about one centimetre wide](docs/screenshots/inside-a-chip.png)
+
 ## Use
 
 Open `index.html` in a browser. No install, no build step. It works offline apart from the brand fonts.
