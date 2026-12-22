@@ -23,7 +23,13 @@ Open `index.html` in a browser. No install, no build step. It works offline apar
 
 **Links for lessons:** every object has its own address, such as `index.html#rbc`. The chip dive is `index.html#inside-a-chip`.
 
-**Into a leaf (prototype):** `leaf.html` is one continuous 3D zoom from a rain tree leaf, through an open pore, to the membrane stacks inside a chloroplast. It is drawn live with WebGL 2, with no images or libraries. `leaf.html#0.0004` starts at a camera distance in metres; add `?scale=0.5` to force a lower resolution. The shapes and sizes are modelled on typical published values, not scanned from a real leaf.
+**Earth to atom:** `leaf.html` is one continuous 3D zoom from the whole Earth, down to a forest in Singapore, into one rain tree leaf, and on to a magnesium atom in its chlorophyll. It is drawn live with WebGL 2 and no libraries.
+
+![Six frames from one zoom: Earth, treetops, a leaf, leaf skin, membrane stacks and a chlorophyll molecule](docs/screenshots/earth-to-atom.jpg)
+
+- `leaf-data.js` holds the real data: NASA and Sentinel-2 pictures, and measured atom positions from Protein Data Bank entry 1RWT. Sources and licences are in `credits.html`.
+- The trees, leaf, cells and membranes are modelled on typical sizes, not scanned. Lipids and the neighbouring proteins are simplified, hydrogen atoms are left out, and colours below the wavelength of light are invented.
+- `leaf.html#0.0004` starts at a camera distance in metres. Add `?scale=0.5` to force a lower resolution.
 
 ## Accuracy
 
