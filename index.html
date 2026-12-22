@@ -83,6 +83,8 @@ button, input, select { font: inherit; color: inherit; }
 #details .size { font: 500 16px/24px var(--font-mono); margin-top: 4px; }
 #details .muted { color: var(--ink-muted); }
 #details p { margin-top: 10px; }
+a { color: var(--cyan-ink); }
+#dPhoto { font-size: 12.5px; line-height: 18px; overflow-wrap: anywhere; }
 #details hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 #details label { display: grid; gap: 4px; color: var(--ink-muted); }
 select, #q { width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
@@ -144,6 +146,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: .45em; }
   <div class="muted" id="dPlain"></div>
   <p id="dNote"></p>
   <p class="muted" id="dKind"></p>
+  <p class="muted" id="dPhoto"></p>
   <hr>
   <label>Compare with<select id="cmp"></select></label>
   <p id="ratio"></p>
@@ -165,6 +168,7 @@ sup { font-size: .7em; line-height: 0; vertical-align: .45em; }
   <div class="ruler"><canvas id="rule" aria-hidden="true"></canvas><input id="zoom" type="range" step="any" aria-label="Zoom level"></div>
 </footer>
 <div class="sr" aria-live="polite" id="say"></div>
+<script src="photos.js"></script>
 <script id="core">
 /* ---------- Core: data and maths. No DOM here, so tests can load it. ---------- */
 const AU = 1.495978707e11, LY = 9.4607e15;
@@ -216,7 +220,7 @@ const RAW = [
   ['phage', 'Bacteriophage T4', 2e-7, 'm', 'A virus that lands on bacteria and injects its DNA like a syringe.', () => phage()],
   ['violet', 'Violet light', 4e-7, 'w', 'The shortest wavelength most people can see. Anything smaller cannot be seen with an ordinary light microscope.', () => wave('#9b6bff')],
   ['red', 'Red light', 7e-7, 'w', 'The longest wavelength most people can see.', () => wave('#ff5a5a')],
-  ['mito', 'Mitochondrion', 1.5e-6, 'a', 'Releases energy from food. Its ancestors were free-living bacteria.', () => mito()],
+  ['mito', 'Mitochondrion', 1.5e-6, 'a', 'Releases energy from food. Its ancestors were free-living bacteria. The photo is a slice across a long one.', () => mito()],
   ['ecoli', 'E. coli', 2e-6, 'a', 'A gut bacterium. In ideal conditions it doubles every 20 minutes.', () => ecoli()],
   ['yeast', 'Yeast cell', 5e-6, 'a', 'A single-celled fungus. Bakes your bread and brews your beer.', () => yeast()],
   ['chromosome', 'X chromosome', 7e-6, 'a', 'Only packed into this shape while the cell is dividing.', () => chromosome()],
@@ -225,7 +229,7 @@ const RAW = [
   ['pollen', 'Pollen grain', 3e-5, 'a', 'Each plant\'s pollen has its own pattern, clear enough to help solve crimes.', () => pollen()],
   ['skin', 'Cheek cell', 6e-5, 'a', 'The classic school microscope slide: flat, irregular, with one clear nucleus.', () => cell('#8fd6c4', '#1f7a68', 1)],
   ['sperm', 'Sperm cell', 5.5e-5, 'm', 'Mostly tail. The head carries half of a person\'s DNA.', () => sperm()],
-  ['hair', 'Width of a hair', 8e-5, 'a', 'Seen end on. Human hair ranges from about 20 to 180 micrometres.', () => hairArt()],
+  ['hair', 'Width of a hair', 8e-5, 'a', 'This is its thickness, seen here at a cut end. Human hair ranges from about 20 to 180 micrometres.', () => hairArt()],
   ['ovum', 'Human egg cell', 1.2e-4, 'm', 'One of the largest human cells, just visible to the naked eye.', () => ovum()],
   ['paramecium', 'Paramecium', 2.5e-4, 'a', 'One cell that swims by beating thousands of tiny hairs.', () => paramecium()],
   ['mite', 'Dust mite', 3e-4, 'a', 'Lives in bedding and eats dead skin.', () => mite()],
@@ -247,7 +251,7 @@ const RAW = [
   ['durian', 'Durian', 3e-1, 'a', 'Not allowed on the MRT.', () => durian()],
   ['cat', 'Cat', 4.6e-1, 'a', 'Head and body, not counting the tail.', () => cat()],
   ['guitar', 'Guitar', 1.0, 'a', 'The open A string vibrates 110 times a second.', () => guitar()],
-  ['human', 'Person', 1.7, 'a', 'Built from about 37 trillion cells, or 7 billion billion billion atoms.', () => person()],
+  ['human', 'Person', 1.7, 'a', 'Built from about 37 trillion cells, or 7 billion billion billion atoms. Here, Buzz Aldrin on the Moon.', () => person()],
   ['fm', 'FM radio wave', 3.0, 'w', 'A 100 MHz station. It is light too, just far too long to see.', () => wave('#2de2a6')],
   ['giraffe', 'Giraffe', 5.5, 'm', 'Has seven neck bones, the same number as you.', () => giraffe()],
   ['merlion', 'Merlion', 8.6, 'm', 'The statue at Merlion Park. Built in 1972, and it weighs 70 tonnes.', () => merlion()],
@@ -264,7 +268,7 @@ const RAW = [
   ['mbs', 'Marina Bay Sands', 340, 'm', 'The length of the SkyPark. The towers are about 200 m tall.', () => mbs()],
   ['eiffel', 'Eiffel Tower', 330, 'm', 'Grows by up to about 15 cm on a hot day as the iron expands.', () => eiffel()],
   ['burj', 'Burj Khalifa', 828, 'm', 'The tallest building in the world since 2010.', () => burj()],
-  ['everest', 'Mount Everest', 8849, 'm', 'Height above sea level. It still rises a few millimetres a year.', () => mountain()],
+  ['everest', 'Mount Everest', 8849, 'm', 'Height above sea level. It still rises a few millimetres a year. The photo shows only the top part, from the north.', () => mountain()],
   ['trench', 'Mariana Trench', 10935, 'm', 'The depth of the deepest known point in the ocean. Everest would fit inside with 2 km to spare.', () => trench()],
   ['halley', 'Halley\'s Comet', 1.5e4, 'm', 'Just the nucleus. It returns in 2061.', () => comet()],
   ['neutronstar', 'Neutron star', 2.4e4, 'm', 'More mass than the Sun, packed into the size of a city. A teaspoon of it weighs a few billion tonnes.', () => neutronstar()],
@@ -291,7 +295,7 @@ const RAW = [
   ['sun', 'Sun', 1.3927e9, 'm', 'Holds 99.8% of all the mass in the solar system.', () => star('#fff3c4', '#ffb52e')],
   ['siriusa', 'Sirius', 2.38e9, 'm', 'The brightest star in the night sky.', () => star('#ffffff', '#a9c8ff')],
   ['pollux', 'Pollux', 1.26e10, 'm', 'An orange giant in Gemini with a planet of its own.', () => star('#ffe0a8', '#ff9d3c')],
-  ['sgra', 'Sagittarius A*', 2.5e10, 'm', 'The black hole at the centre of our galaxy. It has the mass of 4 million Suns.', () => blackhole('#ff9d5c')],
+  ['sgra', 'Sagittarius A*', 2.5e10, 'm', 'The black hole at the centre of our galaxy. It has the mass of 4 million Suns. The glowing ring is about 2.6 times wider than the black hole itself.', () => blackhole('#ff9d5c')],
   ['arcturus', 'Arcturus', 3.5e10, 'm', 'What the Sun may look like in about 5 billion years.', () => star('#ffd49a', '#ff8433')],
   ['rigel', 'Rigel', 1.1e11, 'a', 'A blue supergiant in Orion, giving off over 100,000 times the Sun\'s light.', () => star('#eaf2ff', '#6f9dff')],
   ['earthorbit', 'Earth\'s orbit', 2.99e11, 'm', 'You travel once around this every year, at 30 km a second.', () => orbits([[50, '#5b8cff']], 0.47)],
@@ -300,13 +304,13 @@ const RAW = [
   ['neptuneorbit', 'Neptune\'s orbit', 9.0e12, 'm', 'Shown with Uranus, Saturn and Jupiter, to scale. One lap takes 165 years.', () => orbits([[50, '#4a74e6'], [31.9, '#9fdfe6'], [15.9, '#e6cf9a'], [8.65, '#d9a06b']], 0.46)],
   ['kuiper', 'Kuiper belt', 1.5e13, 'a', 'A ring of icy leftovers beyond Neptune. Pluto is one of them.', () => belt()],
   ['lightday', 'One light-day', 2.59e13, 'd', 'About how far Voyager 1 has travelled since 1977. It passed this mark in late 2026.', () => span('#19e6ff')],
-  ['m87bh', 'M87* black hole', 3.8e13, 'm', 'The first black hole ever photographed. The whole solar system out to Neptune fits inside.', () => blackhole('#ffb52e')],
+  ['m87bh', 'M87* black hole', 3.8e13, 'm', 'The first black hole ever photographed. The size is the black hole itself; the glowing ring around it is about 2.7 times wider.', () => blackhole('#ffb52e')],
   ['lightyear', 'One light-year', 9.461e15, 'd', 'A distance, not a time: 9.5 trillion kilometres.', () => span('#19e6ff')],
   ['oort', 'Oort cloud', 3e16, 't', 'A vast shell of comets thought to surround the Sun. No one has seen it directly.', () => oort()],
   ['pillars', 'Pillars of Creation', 4e16, 'm', 'Columns of gas and dust in the Eagle Nebula where stars are forming.', () => cached('pillars', pillars)],
   ['nearest', 'Nearest star', 4.0175e16, 'd', 'Sun to Proxima Centauri. Voyager 1\'s speed would take over 70,000 years.', () => span('#ff9a6b', 'stars')],
   ['crab', 'Crab Nebula', 1.04e17, 'm', 'Remains of a star seen exploding in 1054.', () => cached('crab', () => nebula(['#ff6b4a', '#4ab0ff', '#7dffb0'], 5, .8))],
-  ['orion', 'Orion Nebula', 2.3e17, 'm', 'A star nursery you can see without a telescope, in Orion\'s sword.', () => cached('orion', () => nebula(['#ff5fa8', '#8a6bff', '#5bc8ff'], 9, 1))],
+  ['orion', 'Orion Nebula', 2.3e17, 'm', 'A star nursery you can see without a telescope, in Orion\'s sword. The photo shows its bright middle half.', () => cached('orion', () => nebula(['#ff5fa8', '#8a6bff', '#5bc8ff'], 9, 1))],
   ['omegacen', 'Omega Centauri', 1.4e18, 'm', 'A ball of about 10 million stars orbiting our galaxy.', () => cached('omegacen', cluster)],
   ['smc', 'Small Magellanic Cloud', 1.8e20, 'm', 'A dwarf galaxy near ours, visible from Singapore\'s latitude if the sky is dark.', () => cached('smc', () => irregular(4))],
   ['lmc', 'Large Magellanic Cloud', 3.05e20, 'm', 'Hosted the 1987 supernova, the nearest in nearly 400 years.', () => cached('lmc', () => irregular(8))],
@@ -322,9 +326,8 @@ const RAW = [
   ['hercules', 'Hercules-Corona Borealis Great Wall', 9.5e25, 'q', 'Possibly the largest structure known, though some astronomers doubt it is real.', () => cached('hercules', () => wall(33, '#ff9ae8'))],
   ['universe', 'Observable universe', 8.8e26, 'm', 'Everything whose light has had time to reach us: 93 billion light-years across. What lies beyond is out of sight, not absent.', () => cached('universe', universeArt, 1400)]
 ];
-// Radius to keep clear, in units of size. Black holes glow well outside their event horizon.
-const ROOM = { sgra: .8, m87bh: .8 };
-const OBJ = RAW.map(([id, name, size, kind, note, draw]) => ({ id, name, size, s: Math.log10(size), kind, note, draw, room: ROOM[id] || .5 }))
+// room: radius to keep clear, in units of size. A photo often shows more than the object itself.
+const OBJ = RAW.map(([id, name, size, kind, note, draw]) => ({ id, name, size, s: Math.log10(size), kind, note, draw, room: PHOTOS[id]?.room || .5 }))
   .sort((a, b) => a.size - b.size);
 const byId = Object.fromEntries(OBJ.map(o => [o.id, o]));
 
@@ -337,7 +340,8 @@ function layout(objs) {
     if (o.id === 'universe') { o.x = o.y = 0; o.k = 0; continue; }
     const near = placed.filter(p => p.s > o.s - 1.6);
     let best = null;
-    for (const k of [1, 1.12, 1.26, 1.42, 1.6, 1.8, 2.1, 2.5]) {
+    for (const step of [1, 1.12, 1.26, 1.42, 1.6, 1.8, 2.1, 2.5]) {
+      const k = step * Math.max(1, o.room + .3);
       for (let i = 0; i < 90; i++) {
         const a = last + 2.4 + i * Math.PI / 45, x = Math.cos(a) * k, y = Math.sin(a) * k;
         let gap = 9;
@@ -825,6 +829,18 @@ function drawChip(W, H, cx, cy, M, z, names) {
   c.restore();
 }
 
+/* ---------- Photos: real images where a free one exists, the drawing otherwise. ---------- */
+const photoImg = {};
+function loadPhoto(id) {
+  if (!PHOTOS[id] || photoImg[id]) return;
+  const i = photoImg[id] = new Image(); i.onload = () => { i.ready = true; dirty = true; }; i.src = `img/${id}.webp`;
+}
+function paint(o) {
+  loadPhoto(o.id); const i = photoImg[o.id]; if (!i?.ready) return o.draw();
+  const k = 100 / PHOTOS[o.id].span / Math.max(i.width, i.height), w = i.width * k, h = i.height * k; // the object itself is 100 units long
+  c.drawImage(i, -w / 2, -h / 2, w, h);
+}
+
 /* ---------- App ---------- */
 const $ = id => document.getElementById(id);
 const view = $('view'), vc = view.getContext('2d'), rule = $('rule'), slider = $('zoom'), dock = $('dock');
@@ -889,10 +905,11 @@ function renderUniverse(cx, cy, M, sx, sy, sc) {
   for (let i = OBJ.length - 1; i >= 0; i--) {
     const o = OBJ[i], px = o.size * sc; if (px < 7) break;
     const back = o.id === 'universe', x = cx + o.x * px * sx, y = cy + o.y * px * sy;
-    if (!back && (x + px < 0 || x - px > W || y + px < 0 || y - px > H)) continue;
+    const far = px * Math.max(1, o.room);
+    if (!back && (x + far < 0 || x - far > W || y + far < 0 || y - far > H)) continue;
     const al = smooth(7, 26, px) * (back ? 1 - smooth(M * 1.6, M * 9, px) : 1); if (al < .01 || (!back && px > reach * 4)) continue;
     c.save(); c.globalAlpha = al; c.translate(x, y); c.scale(px / 100, px / 100);
-    o.draw(); c.restore(); shown.push({ o, x, y, r: px / 2, al });
+    paint(o); c.restore(); shown.push({ o, x, y, r: px / 2, al });
   }
   for (const s of shown) if (s.o === selected || s.o === hover) {
     const r = s.r * 1.06 + 4, k = Math.min(26, r * .4), sel = s.o === selected; c.strokeStyle = sel ? T.magenta : T.cyan; c.lineWidth = sel ? 2 : 1.5;
@@ -982,9 +999,14 @@ function compare() {
 function select(o, fly = true) {
   if (mode !== 'universe') setMode('universe', z);
   touchHint(); selected = o; $('details').hidden = false; $('finder').hidden = true; $('find').setAttribute('aria-expanded', false);
-  $('dName').textContent = o.name; setText($('dSize'), sci(o.size, 3) + ' m'); $('dPlain').textContent = plain(o.size, 3); $('dNote').textContent = o.note; $('dKind').textContent = KIND[o.kind];
+  $('dName').textContent = o.name; setText($('dSize'), sci(o.size, 3) + ' m'); $('dPlain').textContent = plain(o.size, 3); $('dNote').textContent = o.note; $('dKind').textContent = KIND[o.kind]; credit(o);
   $('prev').disabled = o === OBJ[0]; $('next').disabled = o === OBJ.at(-1); compare(); setHash(o.id); $('say').textContent = `${o.name}, ${plain(o.size)}`; dirty = true;
   if (fly) flyTo(focusZ(o));
+}
+function credit(o) {
+  const p = PHOTOS[o.id], box = $('dPhoto'), a = (t, h) => { const n = document.createElement('a'); n.textContent = t; n.href = h; n.target = '_blank'; n.rel = 'noopener'; return n; };
+  if (p) box.replaceChildren(p.kind + ': ', a(p.owner, p.source), ', ', p.licenceUrl ? a(p.licence, p.licenceUrl) : p.licence, ', edited. ', a('All credits', 'credits.html'));
+  else box.replaceChildren('Illustration, not a photo.');
 }
 const focusZ = o => o.k ? o.s + Math.log10(2.16 * (o.k + o.room)) : o.s + .3;
 function closeDetails() { selected = null; $('details').hidden = true; if (mode === 'universe') setHash(''); dirty = true; }

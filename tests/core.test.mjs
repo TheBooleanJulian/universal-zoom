@@ -1,12 +1,13 @@
 // Run: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const src = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
-const { OBJ, sci, plain, big, realmAt, REALMS, CHIP_REALMS, KIND, nearestTo, byId } =
-  new Function(src + ';return { OBJ, sci, plain, big, realmAt, REALMS, CHIP_REALMS, KIND, nearestTo, byId }')();
+const photos = readFileSync(new URL('../photos.js', import.meta.url), 'utf8');
+const { PHOTOS, OBJ, sci, plain, big, realmAt, REALMS, CHIP_REALMS, KIND, nearestTo, byId } =
+  new Function(photos + src + ';return { PHOTOS, OBJ, sci, plain, big, realmAt, REALMS, CHIP_REALMS, KIND, nearestTo, byId }')();
 
 test('objects are complete, unique and span Planck length to observable universe', () => {
   assert.equal(new Set(OBJ.map(o => o.id)).size, OBJ.length);
@@ -44,4 +45,17 @@ test('realms cover every zoom level in order', () => {
 
 test('nearest object skips the ones being compared', () => {
   assert.notEqual(nearestTo(1.7, [byId.human]).id, 'human');
+});
+
+test('every photo belongs to an object, has its file and is fully credited', () => {
+  const free = /^(CC0|CC BY(-SA)? \d\.\d( \w+)?|Public domain|free to use with credit)$/;
+  for (const [id, p] of Object.entries(PHOTOS)) {
+    assert.ok(byId[id], `${id} is not an object`);
+    assert.ok(existsSync(new URL(`../img/${id}.webp`, import.meta.url)), `${id} has no image`);
+    assert.ok(p.span > 0 && p.room >= .5 && p.owner && p.title && p.kind, id);
+    assert.match(p.licence, free, id);
+    if (p.licence.startsWith('CC')) assert.match(p.licenceUrl, /^https:\/\/creativecommons\.org\//, id);
+    assert.match(p.source, /^https:\/\/commons\.wikimedia\.org\//, id);
+  }
+  assert.equal(readdirSync(new URL('../img', import.meta.url)).filter(f => f.endsWith('.webp')).length, Object.keys(PHOTOS).length);
 });
