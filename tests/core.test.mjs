@@ -68,5 +68,18 @@ test('the leaf dive has captions in order, inside its zoom range, and one scene 
   const [top, end] = ['TOP', 'END'].map(n => +script.match(new RegExp(n + ' = Math\\.log\\(([^)]+)\\)'))[1]);
   assert.ok(STOPS[0][0] <= top && STOPS.at(-1)[0] >= end);
   for (let i = 1; i < STOPS.length; i++) assert.ok(STOPS[i][0] < STOPS[i - 1][0]);
-  for (const id of ['lib', 'bake', 'scene', 'dof', 'acc', 'grade']) assert.ok(leaf.includes(`<script type="x-shader" id="${id}">`), id);
+  for (const id of ['lib', 'bake', 'grove', 'far', 'scene', 'beadV', 'bead', 'molshade', 'dof', 'acc', 'grade']) assert.ok(leaf.includes(`<script type="x-shader" id="${id}">`), id);
+});
+
+test('the measured protein and the satellite pictures are complete', () => {
+  const src = readFileSync(new URL('../leaf-data.js', import.meta.url), 'utf8');
+  const { EARTH, LHC } = new Function(src + '; return { EARTH, LHC };')();
+  for (const k of ['globe', 'clouds', 'l0', 'l1', 'l2', 'l3', 'l4', 'l5']) assert.equal(Buffer.from(EARTH[k], 'base64').subarray(8, 12).toString(), 'WEBP', k);
+  const raw = k => new Uint8Array(Buffer.from(LHC[k], 'base64')), type = raw('type'), xyz = new Int16Array(raw('xyz').buffer), part = new Uint16Array(raw('part').buffer);
+  assert.equal(xyz.length, type.length * 3); assert.equal(part.length, type.length);
+  assert.equal(type.filter(t => t === 7).length, 42, '14 chlorophylls in each of 3 chains');
+  // the target: a magnesium atom held by four nitrogen atoms about 0.2 nm away
+  assert.equal(type[0], 7);
+  const near = [...type.keys()].filter(i => i && i < LHC.hero && type[i] === 5 && Math.hypot(...[0, 1, 2].map(k => xyz[3 * i + k] - xyz[k])) < 230);
+  assert.equal(near.length, 4);
 });
