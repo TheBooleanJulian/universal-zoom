@@ -59,3 +59,14 @@ test('every photo belongs to an object, has its file and is fully credited', () 
   }
   assert.equal(readdirSync(new URL('../img', import.meta.url)).filter(f => f.endsWith('.webp')).length, Object.keys(PHOTOS).length);
 });
+
+test('the leaf dive has captions in order, inside its zoom range, and one scene per shader', () => {
+  const leaf = readFileSync(new URL('../leaf.html', import.meta.url), 'utf8');
+  const script = leaf.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/)[1];
+  new Function(script); // parses
+  const STOPS = new Function('return ' + script.match(/const STOPS = (\[[\s\S]*?\]);\nconst TOP/)[1])();
+  const [top, end] = ['TOP', 'END'].map(n => +script.match(new RegExp(n + ' = Math\\.log\\(([^)]+)\\)'))[1]);
+  assert.ok(STOPS[0][0] <= top && STOPS.at(-1)[0] >= end);
+  for (let i = 1; i < STOPS.length; i++) assert.ok(STOPS[i][0] < STOPS[i - 1][0]);
+  for (const id of ['lib', 'bake', 'scene', 'dof', 'acc', 'grade']) assert.ok(leaf.includes(`<script type="x-shader" id="${id}">`), id);
+});

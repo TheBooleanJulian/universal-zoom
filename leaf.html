@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Into a leaf - Universal Zoom</title>
+<meta name="description" content="One continuous zoom from a rain tree leaf to the membranes that catch sunlight.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root { color-scheme: dark; --bg: #05060d; --surface: #0b0e1a; --line-strong: #6370b6; --ink: #e8ecff; --cyan: #00e5ff; --cyan-ink: #19e6ff; --on-accent: #02101a;
+  --font-display: "Chakra Petch", system-ui, sans-serif; --font-sans: "IBM Plex Sans", system-ui, sans-serif; --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink); font: 400 15px/22px var(--font-sans); }
+:focus-visible { outline: 2px solid var(--cyan-ink); outline-offset: 3px; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: ns-resize; display: block; }
+.shade { position: fixed; inset: auto 0 0; height: 260px; pointer-events: none; background: linear-gradient(transparent, rgba(5,6,13,.82)); }
+#back { position: fixed; top: 14px; left: 20px; color: var(--ink); font: 600 14px/22px var(--font-display); text-shadow: 0 1px 6px #000; }
+#cap { position: fixed; left: 24px; bottom: 84px; max-width: min(460px, calc(100vw - 48px)); pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+#cap h1 { font: 700 26px/32px var(--font-display); margin-bottom: 4px; }
+#scale { position: fixed; right: 24px; bottom: 88px; text-align: center; font: 500 14px/20px var(--font-mono); pointer-events: none; text-shadow: 0 1px 6px #000; }
+#bar { height: 7px; border: 2px solid var(--ink); border-top: 0; margin-top: 4px; }
+footer { position: fixed; inset: auto 0 0; padding: 0 24px 22px; display: flex; gap: 16px; align-items: center; }
+#play { height: 36px; min-width: 84px; border: 0; border-radius: 6px; background: var(--cyan); color: var(--on-accent); font: 600 14px/20px var(--font-display); cursor: pointer; }
+#pos { flex: 1; accent-color: var(--cyan); min-width: 0; height: 36px; }
+#msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; background: var(--bg); transition: opacity .6s; }
+#msg.gone { opacity: 0; pointer-events: none; }
+@media (max-width: 640px) { #scale { bottom: auto; top: 14px; right: 16px; } #cap h1 { font-size: 22px; line-height: 28px; } }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" aria-label="Continuous zoom from a leaf to the inside of a chloroplast. Up and down arrow keys zoom."></canvas>
+<div class="shade"></div>
+<a id="back" href="index.html">Universal Zoom</a>
+<div id="cap" aria-live="polite"><h1></h1><p></p></div>
+<div id="scale"><span></span><div id="bar"></div></div>
+<footer><button id="play">Play</button><input id="pos" type="range" min="0" max="1" step="any" value="0" aria-label="Zoom position"></footer>
+<div id="msg">Growing the leaf...</div>
+
+<script type="x-shader" id="lib">
+const float HS = 46e-6;            // depth of the target chloroplast below the leaf surface, metres
+const float S0 = .42; const float LEVELS = 7.;  // clipmap: level i spans S0 / 4^i metres, centred on the target
+uint pcg(uint v){ uint s=v*747796405u+2891336453u; uint w=((s>>((s>>28u)+4u))^s)*277803737u; return (w>>22u)^w; }
+float h1(ivec2 p,uint s){ return float(pcg(uint(p.x)+pcg(uint(p.y)+pcg(s))))/4294967295.; }
+vec2 h2(ivec2 p,uint s){ uint a=pcg(uint(p.x)+pcg(uint(p.y)+pcg(s))); return vec2(a,pcg(a))/4294967295.; }
+float vnoise(vec2 p,uint s){ vec2 f=floor(p); ivec2 i=ivec2(f); f=p-f; f=f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(h1(i,s),h1(i+ivec2(1,0),s),f.x),mix(h1(i+ivec2(0,1),s),h1(i+ivec2(1,1),s),f.x),f.y)*2.-1.; }
+vec2 vnoise2(vec2 p,uint s){ return vec2(vnoise(p,s),vnoise(p+17.3,s+7u)); }
+float fbm(vec2 p,uint s){ float a=.5,r=0.; for(int i=0;i<4;i++){ r+=a*vnoise(p,s+uint(i)); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return r; }
+mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
+// x: distance to the nearest cell edge, y: random id, z: distance to the cell's own centre. The cell at 0 is centred on 0.
+vec3 voro(vec2 p,uint s,float jit){ p+=.5; vec2 n=floor(p),f=p-n; ivec2 ni=ivec2(n); vec2 mr; ivec2 mg; float md=9.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 g=ivec2(i,j),c=ni+g; vec2 o=c==ivec2(0)?vec2(.5):.5+(h2(c,s)-.5)*jit; vec2 r=vec2(g)+o-f; float d=dot(r,r); if(d<md){md=d;mr=r;mg=g;} }
+  float e=9.; for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){ ivec2 g=mg+ivec2(i,j),c=ni+g; vec2 o=c==ivec2(0)?vec2(.5):.5+(h2(c,s)-.5)*jit; vec2 r=vec2(g)+o-f; vec2 d=r-mr; if(dot(d,d)>1e-5) e=min(e,dot(.5*(mr+r),normalize(d))); }
+  return vec3(e,h1(ni+mg,s+99u),sqrt(md)); }
+</script>
+
+<script type="x-shader" id="bake">
+in vec2 uv; uniform float uSpan,uN; layout(location=0) out vec4 A; layout(location=1) out vec4 B;
+float tx;
+float lod(float size){ return smoothstep(.35,1.4,size/tx); }
+struct Leaf { float sd; vec2 loc; float L,W; int id; float side; };
+const float SP=.0215, TH=1.08; const vec2 AIM=vec2(.0225,.0048);
+Leaf leaflet(vec2 q,float side,int i){ Leaf o; float r=h1(ivec2(i,int(side)),5u); bool me=i==0&&side>0.;
+  float sc=1.-.028*float((i-1)*(i-1)); sc=max(sc,.0); float a=me?TH:TH+(r-.5)*.16; vec2 d=vec2(cos(a),side*sin(a)),n=vec2(-d.y,d.x)*side;
+  vec2 b=q-vec2(float(i)*SP+(side<0.?.006:0.),side*.0012); o.loc=vec2(dot(b,d),dot(b,n)); o.L=.044*sc*(me?1.:.94+.12*r); o.W=.0112*sc;
+  float u=o.loc.x/o.L; float w=o.W*pow(max(sin(3.14159*pow(clamp(u,0.,1.),.88)),0.),.56)*(o.loc.y>0.?1.08:.9);
+  w+=.00022*vnoise(vec2(u*9.,float(i)*3.+side),3u); o.sd=min(w-abs(o.loc.y),min(o.loc.x,o.L-o.loc.x)*1.4); if(sc<.3) o.sd=-1.; o.id=i*2+int(side>0.); o.side=side; return o; }
+Leaf find(vec2 q){ Leaf best; best.sd=-9.; for(int s=0;s<2;s++){ float side=s==0?1.:-1.; int i0=int(round((q.x-abs(q.y)/tan(TH))/SP));
+  for(int k=-1;k<=1;k++){ Leaf l=leaflet(q,side,i0+k); if(l.id==1&&l.sd>0.) return l; if(l.sd>best.sd) best=l; } } return best; }
+float macro(Leaf l){ float u=clamp(l.loc.x/l.L,-.1,1.1),w=clamp(l.loc.y/l.W,-1.4,1.4); return -.0022*w*w+.0011*sin(u*11.+float(l.id)*1.7)*w*w*sign(l.loc.y)-.004*(u-.45)*(u-.45)+.0006*sin(float(l.id)*4.1)*w; }
+vec2 frame(vec2 p){ vec2 d=vec2(cos(TH),sin(TH)),n=vec2(-d.y,d.x); return rot(.62)*p+vec2(0.,.0012)+d*AIM.x+n*AIM.y; }
+float stomaH(vec2 s,out float eo,out float ei){ eo=length(s/vec2(15.5,11.)); ei=length(s/vec2(8.6,4.3)); float a=max(ei-1.,0.),b=max(1.-eo,0.),m=a/(a+b*1.6+1e-5);
+  float h=6.5*sqrt(max(4.*m*(1.-m),0.))-1.; h-=2.2*exp(-pow(s.y/.8,2.))*smoothstep(8.,9.5,abs(s.x)); if(ei<1.) h=mix(-26.,-1.,smoothstep(.72,1.,ei)); return h; }
+// h: height in metres, c: chlorophyll seen by light passing through, v: vein paleness, m: 1 on the leaf, sp: gloss
+void world(vec2 p,out float h,out float c,out float v,out float m,out float gl){
+  vec2 q=frame(p); Leaf l=find(q); h=0.;c=1.;v=0.;m=0.;gl=.5; float stalk=.00075-abs(q.y)-.00012*vnoise(q*900.,2u);
+  h=macro(l); if(l.id==1&&l.side>0.){ vec2 q0=frame(vec2(0)); Leaf z=leaflet(q0,1.,0),ex=leaflet(q0+vec2(1e-4,0),1.,0),ey=leaflet(q0+vec2(0,1e-4),1.,0); float m0=macro(z); vec2 d=q-q0; h-=m0+dot(vec2(macro(ex)-m0,macro(ey)-m0)/1e-4,d); } else h-=.0016+.0012*h1(ivec2(l.id,3),8u);
+  float u=clamp(l.loc.x/l.L,0.,1.),aw=abs(l.loc.y);
+  vec2 wp=(vnoise2(p*330.,11u)-vnoise2(vec2(0),11u))*.00028;
+  // veins, largest first
+  if(l.sd<-tx&&stalk<-tx) return; m=smoothstep(-tx,tx,max(l.sd,stalk)); // height carries on past the edge so silhouettes stay clean
+  float w1=mix(.00062,.00016,u),r1=exp(-pow(l.loc.y/w1,2.)); h+=w1*.95*r1; v=max(v,r1);
+  float ds=l.L/8.5,ll=l.loc.x+wp.x,lw=aw+wp.y,k=(ll-.75*lw-24.*lw*lw)/ds+(l.loc.y>0.?.32:.8); float d2=abs(fract(k)-.5)*ds*.78,w2=mix(.00023,.00006,clamp(aw/l.W,0.,1.)),r2=exp(-pow(d2/w2,2.))*lod(w2*2.); h+=w2*.9*r2; v=max(v,r2*.95);
+  vec3 v3=voro((p+wp)/.0024,21u,.75); float d3=v3.x*.0024,r3=exp(-pow(d3/52e-6,2.))*lod(1e-4); h+=30e-6*r3; v=max(v,r3*.8);
+  vec2 wq=(vnoise2(p*1500.,12u)-vnoise2(vec2(0),12u))*70e-6;
+  vec3 v4=voro((p+wq)/.00078,22u,.75); float d4=v4.x*.00078,r4=exp(-pow(d4/24e-6,2.))*lod(48e-6); h+=15e-6*r4; v=max(v,r4*.62);
+  vec3 v5=voro((p+wq*.7)/.00031,23u,.75); float d5=v5.x*.00031,r5=exp(-pow(d5/13e-6,2.))*lod(26e-6); h+=7e-6*r5; v=max(v,r5*.42);
+  h+=lod(2e-4)*(26e-6*smoothstep(0.,.4,v4.x)+9e-6*smoothstep(0.,.4,v5.x))-lod(2e-4)*35e-6; // skin puffs out between veins
+  c=1.+.16*fbm(p*700.,31u)+.12*fbm(p*90.,32u)-.1*(1.-smoothstep(.0,.0012,l.sd));
+  if(stalk>l.sd){ v=max(v,.9); h=.0002+sqrt(max(stalk,0.)*.0011); c=1.25; }
+  float micro=lod(16e-6); 
+  if(micro>0.){ vec2 u6=p*1e6; // micrometres
+    vec2 jig=(vnoise2(u6/13.5,41u)-vnoise2(vec2(0),41u))*8.5+(vnoise2(u6/6.,42u)-vnoise2(vec2(0),42u))*1.6;
+    vec3 pc=voro((u6+jig)/46.,43u,.8); float e=pc.x*46.; float dome=5.2*(1.-exp(-e/5.5))-1.6*exp(-pow(e/1.1,2.)); 
+    float tone=pc.y; vec2 g=u6/118.; vec2 gi=floor(g+.5); float best=9.,sh=0.,bi=9.; vec2 sl=vec2(99);
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 id=ivec2(gi)+ivec2(i,j); vec2 o=id==ivec2(0)?vec2(0):(h2(id,51u)-.5)*.62; if(id!=ivec2(0)&&h1(id,52u)>.86) continue;
+      vec2 s=(g-vec2(id)-o)*118.; s=rot(id==ivec2(0)?.35:h1(id,53u)*6.28)*s; float eo,ei; float hh=stomaH(s,eo,ei); if(eo<best){best=eo;sh=hh;bi=ei;sl=s;} }
+    float ws=smoothstep(1.16,.98,best); dome-=2.8*smoothstep(1.9,1.1,best); dome=mix(dome,sh,ws);
+    float fine=lod(1.2e-6); dome+=fine*(.22*fbm(u6/2.4,61u)+.10*sin(best*46.+3.*vnoise(u6/7.,62u))*smoothstep(2.1,1.2,best)*(1.-ws)); dome+=lod(4e-6)*.5*fbm(u6/9.,63u);
+    h+=micro*dome*1e-6;
+    vec3 me=voro(u6/27.+vnoise2(u6/40.,71u)*.3,72u,.9); float cl=voro(u6/6.2+.37,73u,.9).z; float under=mix(.72,1.22,smoothstep(.0,.34,me.x))*mix(1.16,.92,smoothstep(.15,.6,cl)); // blurred cells below the clear skin
+    float gc=voro(sl/3.3,74u,.8).z; float guard=mix(1.45,1.0,smoothstep(.1,.5,gc));
+    c*=mix(1.,mix(under,guard,ws),micro*.8); c+=micro*(.55*exp(-pow(e/1.3,2.))*(1.-ws)); if(bi<1.) c=mix(c,3.4,micro*smoothstep(1.,.8,bi)); v*=1.-ws*.9;
+    gl=mix(.5,.35+.4*tone,micro); if(ws>.5) gl=.75;
+    float e0=length(rot(.35)*u6/vec2(8.6,4.3)); m*=1.-lod(4e-6)*smoothstep(1.,.95,e0*1.02); // the one open pore we go through
+  }
+}
+void main(){ tx=uSpan/uN; vec2 p=(uv-.5)*uSpan; float h,c,v,m,g,hx,hy,a,b,d,e;
+  world(p+vec2(tx,0),hx,a,b,d,e); world(p+vec2(0,tx),hy,a,b,d,e); world(p,h,c,v,m,g);
+  A=vec4(h/uSpan,clamp(vec2(hx-h,hy-h)/tx,-4.,4.),c); B=vec4(g,v,m,1.); }
+</script>
+
+<script type="x-shader" id="scene">
+in vec2 uv; layout(location=0) out vec4 O; precision highp sampler2DArray;
+uniform sampler2DArray tA,tB; uniform vec2 uRes,uJit; uniform vec3 uRo,uX,uY,uZ; uniform float uD,uTan,uN,uFocus,uSeed,uAp;
+uniform vec3 C[14],R[14],Q[52]; uniform vec4 G[40]; uniform float Gh[40]; uniform vec4 DR[14];
+const vec3 SUN=normalize(vec3(.38,.55,-.85)), KEY=normalize(vec3(-.55,.62,.62)); const vec3 ABS=vec3(1.75,.74,3.0);
+float px;
+struct S { float h; vec2 s; float c,gl,v,m; };
+S tap(vec2 p,float foot){ float r=max(max(abs(p.x),abs(p.y)),1e-9); float L=min(log2(.43*S0/r)*.5,log2(S0/(uN*foot))*.5+.9); L=clamp(L,0.,LEVELS-.001); 
+  float i=floor(L),w=smoothstep(0.,.35,L-i); if(i<1.) w=1.; if(i>LEVELS-1.5) i=LEVELS-1.; float sp=S0*exp2(-2.*i),sq=sp*4.;
+  float l1=max(log2(foot*uN/sp),0.); vec3 a=vec3(p/sp+.5,i),b=vec3(p/sq+.5,max(i-1.,0.));
+  vec4 A=textureLod(tA,a,l1),B=textureLod(tB,a,l1); A.x*=sp; if(w<1.){ vec4 A2=textureLod(tA,b,max(l1-2.,0.)),B2=textureLod(tB,b,max(l1-2.,0.)); A2.x*=sq; A=mix(A2,A,w); B=mix(B2,B,w); }
+  S o; o.h=A.x;o.s=A.yz;o.c=A.w;o.gl=B.x;o.v=B.y;o.m=B.z; if(r>.5*S0) o.m=0.; return o; }
+vec3 sky(vec3 d){ float u=d.y*.5+.5; vec3 c=mix(vec3(.10,.16,.05),vec3(.85,1.0,.95),smoothstep(.2,.95,u)); return c; }
+float dapple(vec2 p){ float n=fbm(p*26.+3.1,81u)+.35*vnoise(p*70.,82u); return mix(.20,1.12,smoothstep(-.30,.24,n+.16)); }
+vec3 shadeLeaf(vec2 p,S s,vec3 V,float sh){ vec3 N=normalize(vec3(-s.s*1.,1.)); float dp=dapple(p); { vec2 q=rot(2.3)*p*.9+vec2(.018,-.034); dp*=1.-.62*textureLod(tB,vec3(q/S0+.5,0.),2.6).z; q=rot(-.9)*p*1.1+vec2(-.05,.045); dp*=1.-.5*textureLod(tB,vec3(q/S0+.5,0.),3.6).z; dp=dp*1.12+.05; } // shadows of leaves higher up
+  float mic=smoothstep(1.4e-3,2.2e-4,uD); vec3 pale=mix(vec3(1.),vec3(1.05,.92,.62),s.v); vec3 T=exp(-max(s.c*(1.-.5*s.v),.05)*ABS)*pale; float wrap=pow(max(dot(-N,SUN)*1.1,0.),mix(1.6,2.6,mic))*1.12+.05;
+  vec3 col=T*vec3(2.05,1.85,1.25)*wrap*mix(dp,.78,mic);
+  vec3 alb=mix(vec3(.13,.21,.07),vec3(.36,.40,.20),s.v)*mix(1.15,.7,clamp(s.c-.6,0.,1.));
+  float kd=max(dot(N,KEY),0.)*sh; float ao=clamp(1.-.0*s.c,0.,1.); col+=alb*(vec3(.17,.22,.27)*(.6+.4*N.y)+vec3(1.25,1.15,1.)*mix(1.,1.9,mic)*kd);
+  float a=mix(.46,.22,s.gl); vec3 H=normalize(V+KEY); float nh=max(dot(N,H),0.),a2=a*a; a2*=a2; float D=a2/(3.14*pow(nh*nh*(a2-1.)+1.,2.)); float F=.04+.96*pow(1.-max(dot(H,V),0.),5.);
+  col+=vec3(1.,1.02,1.05)*min(D*F*mix(.6,1.1,mic)*sh*max(dot(N,KEY),0.),2.5);
+  vec3 Rf=reflect(-V,N); float fr=.03+.5*pow(1.-max(dot(N,V),0.),5.); col+=sky(Rf)*fr*.42; return col; }
+// soft foliage and sky behind the leaf
+vec3 backdrop(vec3 ro,vec3 rd){ vec2 b=rd.xy/max(-rd.z,.35); float g0=vnoise(b*1.3+4.,90u)+.5*vnoise(b*3.1,89u); vec3 col=mix(vec3(.008,.020,.006),vec3(.20,.30,.07),smoothstep(-.9,1.1,b.y*.5+b.x*.35+g0));
+  for(int k=0;k<3;k++){ float sz=3.2+float(k)*2.1; vec2 g=b*sz+vec2(7.*float(k),3.),i=floor(g),f=g-i; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 id=ivec2(i)+ivec2(x,y); vec2 o=h2(id,91u+uint(k)); float r=.16+.26*h1(id,95u+uint(k)); float d=length(vec2(x,y)+o-f); float on=step(.60,h1(id,97u+uint(k))); float br=h1(id,99u); br*=br*br; col+=on*smoothstep(r,r*.80,d)*(.75+.25*smoothstep(r*.5,r,d))*mix(vec3(.030,.075,.010),vec3(1.15,1.0,.42),br)*.8; } }
+  for(int k=3;k>=0;k--){ float fk=float(k),z=-.06-.075*fk-.05*fk*fk; float t=(z-ro.z)/rd.z; vec2 p=rot(1.1+2.1*fk)*((ro.xy+rd.xy*t)*(1.-.10*fk)+vec2(.03-.05*fk,.02*fk)); vec2 cell=floor(p/vec2(.27,.105)); p-=(cell+.5)*vec2(.27,.105); p=rot(-.62)*(p*(h1(ivec2(cell),88u+uint(k))>.5?1.:-1.))+vec2(-.012,.012);
+    vec3 uvw=vec3(p/S0+.5,0.); float L=4.2+fk*.75; vec4 A=textureLod(tA,uvw,L),B=textureLod(tB,uvw,L); float dp=dapple(p*1.3+cell*.21+fk); vec3 lf=exp(-A.w*ABS*(1.05+.35*fk))*vec3(.80,.64,.42)*(.05+dp*dp)*(1.-.12*fk); lf=mix(vec3(dot(lf,vec3(.3,.6,.1))),lf,.82); col=mix(col,lf,smoothstep(.10,.80,B.z)*.96); }
+  return col; }
+bool ell(vec3 o,vec3 d,vec3 c,vec3 r,out float a,out float b){ vec3 p=(o-c)/r,q=d/r; float A=dot(q,q),B=dot(p,q),D=B*B-A*(dot(p,p)-1.); if(D<0.) return false; D=sqrt(D); a=(-B-D)/A; b=(-B+D)/A; return true; }
+vec3 lum(vec3 d,vec3 o){ // daylight arriving through the rest of the leaf, micrometre scenes
+  float n=vnoise(d.xy*3.2+o.xy*.004,101u)+.5*vnoise(d.xy*7.+2.,102u); float up=dot(d,SUN); return mix(vec3(.010,.030,.012),vec3(1.25,1.22,.72),pow(smoothstep(.05,1.25,up+.26*n),2.3)); }
+vec3 envS(vec3 d){ return mix(vec3(.03,.06,.02),vec3(.8,.9,.8),smoothstep(.2,.9,dot(d,KEY)))+vec3(3.2)*smoothstep(.965,.985,dot(d,KEY)); }
+// The target chloroplast: envelope, stroma, thylakoid stacks (grana) and the sheets that join them. Micrometres.
+const vec3 CR=vec3(3.1,2.45,1.12);
+bool inside(vec3 p){ vec3 q=p/(CR*.93); return dot(q,q)<1.; }
+void plastid(vec3 o,vec3 d,float ta,float tb,inout vec3 thr,inout vec3 acc,inout float tHit){
+  float t0=max(ta,0.); if(ta>0.){ vec3 P=o+d*ta,N=normalize(P/(CR*CR)); N=normalize(N+.05*vec3(vnoise2(P.xy*3.,111u),0)); float f=pow(1.-max(dot(-d,N),0.),3.); acc+=thr*(min(envS(reflect(d,N)),vec3(1.2))*(.012+.16*f)+vec3(.10,.17,.05)*f); thr*=1.-.35*f; tHit=ta; }
+  float best=tb; int bi=-1; vec3 bn=vec3(0); float str=0.;
+  for(int i=0;i<40;i++){ vec4 g=G[i]; vec2 oc=o.xy-g.xy; float A=dot(d.xy,d.xy),B=dot(oc,d.xy),Cc=dot(oc,oc)-g.w*g.w,D=B*B-A*Cc; float hh=Gh[i]; float t=1e9; vec3 n;
+    if(D>0.&&A>1e-7){ float s=(-B-sqrt(D))/A; float z=o.z+d.z*s-g.z; if(s>t0&&abs(z)<hh){ t=s; n=vec3((oc+d.xy*s)/g.w,0.); } }
+    float zc=sign(o.z-g.z)*hh; float s=(g.z+zc-o.z)/d.z; if(s>t0&&s<t){ vec2 q=oc+d.xy*s; if(dot(q,q)<g.w*g.w){ t=s; n=vec3(0,0,sign(zc)); } }
+    if(t<best){ best=t; bi=i; bn=n; } }
+  float seg=best-t0;
+  // joining sheets, front to back
+  float dz=.082; float zs=o.z+d.z*t0; float dir=sign(d.z); float k=dir>0.?ceil(zs/dz):floor(zs/dz); 
+  for(int i=0;i<26;i++){ float z=k*dz; k+=dir; float t=(z-o.z)/d.z; if(t<t0) continue; if(t>best||abs(z)>CR.z) break; vec3 P=o+d*t; if(!inside(P)) continue;
+    vec2 w=P.xy+vnoise2(P.xy*1.3+z*3.,121u)*.25; float n=vnoise(w*1.55+floor(z/dz+.5)*5.7,122u)+.35*vnoise(w*4.+z*9.,123u); float fw=px*t*3.; float a=smoothstep(-.02-fw,.02+fw,n-.12); if(a<=0.) continue; float rim=smoothstep(.10+fw,.0,abs(n-.13));
+    float gz=1./(abs(d.z)*3.+.35); vec3 N=vec3(0,0,-dir); N=normalize(N+vec3(vnoise2(P.xy*5.+z,124u)*.18,0)); float sp=pow(max(dot(reflect(d,N),KEY),0.),24.);
+    vec3 sc=vec3(.045,.135,.030)*(1.+.35*rim)+vec3(.5,.7,.45)*sp*.10; float al=a*clamp(.12*gz+.05*rim,0.,.4); acc+=thr*sc*al*.9; thr*=1.-al*vec3(.80,.30,.88); }
+  thr*=exp(-seg*vec3(.20,.09,.30)*mix(1.,2.6,smoothstep(6.,22.,uD*1e6))); float ph0=.5+.5*dot(d,SUN); acc+=thr*mix(vec3(.030,.095,.030),vec3(.95,1.0,.34),ph0*ph0*ph0)*(1.-exp(-seg*.15)); // glow of the fluid between the stacks
+  if(bi>=0){ vec4 g=G[bi]; vec3 P=o+d*best; float z=P.z-g.z,per=.0235; float ph=z/per; float vis=smoothstep(.55,.12,px*best/per); vec3 N=bn; float gap=0.,bump=0.;
+    if(abs(bn.z)<.5){ float r2=g.w; float lay=floor(ph+.5); float x=(ph-lay)*2.; gap=smoothstep(.62,1.,abs(x)); N=normalize(vec3(bn.xy,x*1.1*vis)); N.xy+=.12*vnoise2(vec2(atan(bn.y,bn.x)*3.,lay*3.3),131u); N=normalize(N); bump=h1(ivec2(int(lay),bi),132u); }
+    else { vec2 q=(P.xy-g.xy)/g.w; float r=length(q); N=normalize(vec3(q*smoothstep(.75,1.,r)*1.2+vnoise2(P.xy*34.,133u)*.16*smoothstep(.02,.004,px*best),bn.z)); bump=.5+.5*vnoise(P.xy*60.,134u); }
+    float back=.5+.5*dot(-N,SUN),kd=max(dot(N,KEY),0.),rimf=pow(1.-max(dot(N,-d),0.),3.); vec3 H=normalize(KEY-d); float sp=pow(max(dot(N,H),0.),46.);
+    vec3 alb=mix(vec3(.030,.115,.026),vec3(.085,.24,.045),bump); vec3 col=alb*mix(1.,.55,smoothstep(6.,20.,uD*1e6))*(vec3(.16,.24,.18)+vec3(2.5,2.4,1.9)*kd)+vec3(.55,.70,.14)*back*(.05+1.5*rimf)+vec3(.9,1.,.85)*sp*.22; col*=1.-.78*gap*vis; 
+    float op=.93; acc+=thr*col*op; thr*=(1.-op); tHit=best; }
+}
+vec4 interior(vec3 o,vec3 d){ // o, d in micrometres around the target
+  vec3 thr=vec3(1),acc=vec3(0); float cur=0.,tHit=-1.;
+  for(int l=0;l<5;l++){ float bn=1e9,bf=0.; int bi=-1; for(int i=0;i<14;i++){ float a,b; if(!ell(o,d,C[i],R[i],a,b)||b<=cur+1e-3) continue; float e=max(a,0.); if(e<cur&&!(l==0&&a<0.)) continue; if(e<bn){bn=e;bf=b;bi=i;} } if(bi<0) break;
+    if(bn>0.){ vec3 P=o+d*bn; vec3 N=normalize((P-C[bi])/(R[bi]*R[bi])); float fine=smoothstep(.6,.1,px*bn); vec3 pn=vec3(vnoise(P.xy*.35+P.z*.2,141u),vnoise(P.yz*.35+7.,142u),vnoise(P.zx*.35+3.,143u))*.045+vec3(vnoise(P.xy*2.6,144u),vnoise(P.yz*2.6,145u),vnoise(P.zx*2.6,146u))*.022*fine; N=normalize(N+pn);
+      float c=max(dot(-d,N),0.),f=.03+.75*pow(1.-c,4.); float haze=exp(-bn/170.); acc+=thr*(1.-haze)*vec3(.14,.23,.05); thr*=haze; f*=smoothstep(3.,22.,bn); acc+=thr*envS(reflect(d,N))*f*.6; thr*=1.-f; acc+=thr*vec3(.16,.24,.07)*pow(1.-c,3.)*(.25+.75*max(dot(-N,SUN),0.)); thr*=exp(-vec3(.13,.07,.24)/(c+.14)); if(tHit<0.) tHit=bn; d=normalize(mix(d,refract(d,normalize((P-C[bi])/(R[bi]*R[bi])),.90),.6)); float a,b; if(ell(o+d*0.,d,C[bi],R[bi],a,b)) bf=b; }
+    // chloroplasts pressed against the wall: absorption adds up along the ray, only the nearest needs a surface
+    float sum=0.,nt=1e9,nl=0.; int ni=-1; vec3 nN,nP; float tnear=1e9;
+    for(int i=0;i<52;i++){ vec3 q=Q[i]; vec3 ax=normalize(q/R[bi]); vec3 c0=C[bi]+q*(R[bi]-1.75); if(bi==0&&dot(c0,c0)<26.) continue; vec3 oc=o-c0; float oz=dot(oc,ax),dz=dot(d,ax); float RR=2.5+.8*fract(float(i)*.618+float(bi)*.37),HH=1.30; vec3 op=oc-ax*oz,dp=d-ax*dz; 
+      float A=dot(dp,dp)/(RR*RR)+dz*dz/(HH*HH),B=dot(op,dp)/(RR*RR)+oz*dz/(HH*HH),K=dot(op,op)/(RR*RR)+oz*oz/(HH*HH)-1.,D=B*B-A*K; if(D<0.) continue; D=sqrt(D); float a=(-B-D)/A,b=(-B+D)/A; if(b<0.) continue; float s=max(a,0.); sum+=(b-s); if(a>0.&&a<nt){ nt=a; ni=i; nl=b-a; nP=op+dp*a; nN=normalize((op+dp*a)/(RR*RR)+ax*(oz+dz*a)/(HH*HH)); tnear=a; } }
+    float ta,tb; bool tgt=bi==0&&ell(o,d,vec3(0),CR,ta,tb)&&tb>0.; bool first=tgt&&max(ta,0.)<nt;
+    if(first) plastid(o,d,ta,tb,thr,acc,tHit);
+    if(ni>=0){ vec3 P=o+d*nt; vec3 q=P*2.1; float dots=0.; float vis=smoothstep(.55,.12,px*nt); vis=smoothstep(.9,.2,px*nt); if(vis>0.){ vec3 gg=floor(q),ff=q-gg; float m=9.; for(int z=0;z<=1;z++)for(int y=0;y<=1;y++)for(int x=0;x<=1;x++){ vec3 g=vec3(x,y,z)+floor(ff-.5); ivec3 id=ivec3(gg+g); vec2 h=h2(id.xy+id.z*57,151u); float e=length(g+vec3(h,h1(id.xy+id.z*31,152u))*.6+.2-ff); m=min(m,e);} dots=smoothstep(.62,.22,m)*vis; }
+      nN=normalize(nN+.22*vec3(vnoise(P.xy*1.3+P.z,162u),vnoise(P.yz*1.3,163u),vnoise(P.zx*1.3,164u))); float back=.5+.5*dot(-nN,SUN),rf=pow(1.-max(dot(nN,-d),0.),2.5),kd=max(dot(nN,KEY),0.); vec3 H=normalize(KEY-d); float sd=h1(ivec2(ni,bi),161u); vec3 col=vec3(.030,.095,.014)*(.25+2.6*kd)+mix(vec3(.12,.27,.02),vec3(.25,.34,.03),sd)*back*back*(.10+.95*rf)+vec3(.8,.95,.7)*pow(max(dot(nN,H),0.),30.)*.13; col*=1.-.34*dots; float al=clamp(.45+.16*nl,0.,.86); acc+=thr*col*al; thr*=1.-al*vec3(.72,.42,.9); thr*=exp(-dots*vec3(.4,.14,.6)); if(tHit<0.||bi==0&&!first) tHit=nt; }
+    if(tgt&&!first) plastid(o,d,ta,tb,thr,acc,tHit);
+    thr*=exp(-sum*vec3(.30,.11,.60)); thr*=exp(-(bf-bn)*vec3(.0035,.001,.006)); cur=bf; if(max(thr.x,max(thr.y,thr.z))<.02) break; }
+  acc+=thr*lum(d,o); if(tHit<0.) tHit=200.; return vec4(acc,tHit); }
+bool surface(vec3 ro,vec3 rd,out float t,out S s){ float z0=ro.z-HS; if(z0<-6e-6||rd.z>-.03) return false; float b=clamp(.26*uD,7e-6,.006); float a=max((z0-b)/-rd.z,0.),e=(z0+b)/-rd.z; float st=(e-a)/34.; t=a+st*uSeed; float pt=a; bool hit=false,above=true;
+  for(int i=0;i<35;i++){ vec3 p=ro+rd*t; s=tap(p.xy,px*t); bool ab=p.z-HS>s.h; if(!ab&&above&&s.m>.2){ hit=true; break; } above=ab; pt=t; t+=st; } if(!hit) return false;
+  float lo=pt,hi=t; for(int i=0;i<6;i++){ t=.5*(lo+hi); vec3 p=ro+rd*t; s=tap(p.xy,px*t); if(p.z-HS<s.h) hi=t; else lo=t; } t=hi; s=tap((ro+rd*t).xy,px*t); return true; }
+float shadow(vec3 p,float foot){ float sh=1.,L=.10*uD; for(int i=1;i<=9;i++){ float d=L*float(i*i)/81.; vec3 q=p+KEY*d; float h=tap(q.xy,foot).h; sh=min(sh,1.-clamp((h-(q.z-HS))/(d*.35+foot),0.,1.)); } return .25+.75*sh; }
+void main(){ px=2.*uTan/uRes.y; vec2 n=(uv*2.-1.)+uJit*2./uRes; n.x*=uRes.x/uRes.y; vec3 rd=normalize(uZ+uTan*(n.x*uX+n.y*uY)); vec3 ro=uRo; float t; S s; vec3 col; float dist;
+  bool hit=surface(ro,rd,t,s); vec3 p=ro+rd*t; float m=hit?smoothstep(.25,.75,s.m):0.; vec3 under=vec3(0); float ud=t;
+  if(m<1.){ bool in_=length((ro+rd*((ro.z-HS)/-rd.z)).xy)<6e-5||ro.z<HS; if(in_){ vec4 q=interior(ro*1e6,rd); under=q.rgb; ud=q.a*1e-6; } else { under=backdrop(ro,rd); ud=uD*6.; } }
+  col=under; dist=ud;
+  if(m>0.){ float foot=px*t; float sh=shadow(p,foot); 
+    float cs=1.,glow=0.; for(int i=0;i<14;i++){ vec4 d=DR[i]; float r=length(p.xy-d.xy)/d.w; cs*=mix(.62,1.,smoothstep(.75,1.25,r)); vec2 cc=p.xy-d.xy-vec2(-.35,-.45)*d.w; glow+=.8*exp(-dot(cc,cc)/(d.w*d.w*.10)); }
+    vec3 c=shadeLeaf(p.xy,s,-rd,sh)*cs*(1.+glow); 
+    if(uD>2.5e-4) for(int i=0;i<14;i++){ vec4 d=DR[i]; vec3 cc=vec3(d.xy,HS+d.z+d.w*.42); vec3 oc=(ro-cc)/vec3(1,1,.86); vec3 q=rd/vec3(1,1,.86); float A=dot(q,q),B=dot(oc,q),K=dot(oc,oc)-d.w*d.w,D=B*B-A*K; if(D<0.) continue; float a=(-B-sqrt(D))/A; if(a<0.||a>t) continue; 
+      vec3 P=ro+rd*a,N=normalize((P-cc)/vec3(1,1,.74)); vec3 rr=refract(rd,N,.75); vec3 bp=P+rr*max((P.z-HS-d.z)/max(-rr.z,.12),0.); S ss=tap(bp.xy,px*a*1.6); vec3 inner=shadeLeaf(bp.xy,ss,-rd,1.); vec2 fc=(bp.xy-d.xy)/d.w; float lens=.62+1.5*exp(-dot(fc+vec2(.38,.45),fc+vec2(.38,.45))*3.2); 
+      float f=.02+.98*pow(1.-max(dot(-rd,N),0.),5.); vec3 rf=reflect(rd,N); vec3 e=sky(rf)*1.1+vec3(26.)*smoothstep(.990,.996,dot(rf,KEY))+vec3(2.2)*smoothstep(.93,.96,dot(rf,normalize(vec3(.55,.5,.7)))); float edge=smoothstep(0.,.06,D/(B*B+1e-20)*1e9); c=mix(inner*lens,e,f); t=a; }
+    col=mix(under,c,m); dist=mix(ud,t,m); }
+  float coc=uAp*(dist-uFocus)/max(dist,1e-9); O=vec4(min(max(col,0.),40.),clamp(coc,-1.,1.)); }
+</script>
+
+<script type="x-shader" id="dof">
+in vec2 uv; out vec4 O; uniform sampler2D t0; uniform vec2 uRes; uniform float uMax;
+void main(){ vec4 c=texture(t0,uv); vec3 sum=c.rgb; float w=1.; float a=0.; 
+  for(int i=1;i<=64;i++){ float r=sqrt(float(i)/64.); a+=2.39996; vec2 o=vec2(cos(a),sin(a))*r*uMax; vec4 s=texture(t0,uv+o*vec2(uRes.y/uRes.x,1.)); float sc=abs(s.a)*uMax,cc=abs(c.a)*uMax; if(s.a>c.a) sc=min(sc,cc*1.4); float k=smoothstep(r*uMax-1.5/uRes.y,r*uMax+1.5/uRes.y,sc); float b=1.+.35*min(dot(s.rgb,vec3(.33)),6.); sum+=s.rgb*k*b; w+=k*b; }
+  O=vec4(sum/w,1.); }
+</script>
+<script type="x-shader" id="acc">
+in vec2 uv; out vec4 O; uniform sampler2D t0,t1; uniform float uK; void main(){ O=mix(texture(t1,uv),texture(t0,uv),uK); }
+</script>
+<script type="x-shader" id="grade">
+in vec2 uv; out vec4 O; uniform sampler2D t0; uniform vec2 uRes; uniform float uSeed,uExp;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){ vec2 d=uv-.5; vec3 c=vec3(texture(t0,uv-d*.0016).r,texture(t0,uv).g,texture(t0,uv+d*.0016).b); vec3 b=textureLod(t0,uv,3.).rgb*.3+textureLod(t0,uv,4.5).rgb*.35+textureLod(t0,uv,6.).rgb*.35; c=mix(c,b,.10)+max(b-1.1,0.)*.16;
+  c*=uExp*(1.-.75*dot(d,d)); c=aces(c*.80); c=pow(c,vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.42); float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.04); float g=h1(ivec2(gl_FragCoord.xy),uint(uSeed*9999.))-.5; O=vec4(c+g*.028*(1.-l*.6),1.); }
+</script>
+
+<script>
+const $ = id => document.getElementById(id), canvas = $('view'), gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+const q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STOPS = [ // camera distance in metres, title, text
+  [.21, 'Rain tree leaf', 'You are under a rain tree, looking up at the underside of its leaves. Sunlight glows through from behind.'],
+  [.05, 'One leaflet', 'About 4 cm long. Veins carry water in and sugar out.'],
+  [.007, 'Net of veins', 'The finest veins split the leaf into tiny plots, so no cell is far from water.'],
+  [5e-4, 'Leaf skin', 'Clear cells that lock together like jigsaw pieces. The oval pairs are pores called stomata.'],
+  [1.15e-4, 'A stoma', 'Two guard cells bend to open a gap about 9 micrometres wide. Carbon dioxide goes in and water vapour comes out.'],
+  [4.0e-5, 'Air space', 'Inside, loosely packed cells sit in moist air. The green discs are chloroplasts.'],
+  [1.1e-5, 'Chloroplast', 'About 6 micrometres long. Each cell holds dozens.'],
+  [1.9e-6, 'Stacks that catch light', 'Chlorophyll sits in these stacked membranes. They are too small for an ordinary microscope, so shape comes from electron microscopy and colour is a guess.']];
+const TOP = Math.log(.21), END = Math.log(1.75e-6);
+let D = Math.log(.21), goal = D, playing = false, still = 0, scale = +q.get('scale') || 1, ready = false, last = 0, slow = 0, frames = 0;
+
+/* ---------- WebGL plumbing ---------- */
+const VS = '#version 300 es\nout vec2 uv; void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.5; gl_Position=vec4(p,0,1); }';
+function program(id) {
+  const p = gl.createProgram(), add = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; };
+  add(gl.VERTEX_SHADER, VS); const f = add(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n' + $('lib').textContent + $(id).textContent);
+  gl.linkProgram(p); const loc = {}; return { id, p, f, u: n => loc[n] ??= gl.getUniformLocation(p, n) };
+}
+function target(w, h, mip) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, mip ? 7 : 1, gl.RGBA16F, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h };
+}
+const bind = (unit, type, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type, tex); };
+const draw = (pr, fb, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+
+let P, tA, tB, N = 1024, T = {};
+async function bakeSetup() {
+  if (!gl) throw new Error('no webgl'); if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no float'); gl.getExtension('OES_texture_float_linear');
+  N = +q.get('n') || (Math.min(innerWidth, innerHeight) < 600 ? 1024 : 1536);
+  P = Object.fromEntries(['bake', 'scene', 'dof', 'acc', 'grade'].map(k => [k, program(k)]));
+  const par = gl.getExtension('KHR_parallel_shader_compile'); // compile side by side, without freezing the page
+  for (const o of Object.values(P)) { while (par && !gl.getProgramParameter(o.p, par.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 30)); if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) throw new Error(o.id + ': ' + (gl.getShaderInfoLog(o.f) || gl.getProgramInfoLog(o.p))); }
+  const arr = fmt => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(N)) + 1, fmt, N, N, 7); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+  tA = arr(gl.RGBA16F); tB = arr(gl.RGBA8);
+}
+const bakeFb = gl && gl.createFramebuffer();
+function bakeTile(i, tile) { // one quarter of one level at a time, so the browser stays responsive
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFb); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tA, 0, i); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, tB, 0, i); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.useProgram(P.bake.p); gl.uniform1f(P.bake.u('uSpan'), .42 / 4 ** i); gl.uniform1f(P.bake.u('uN'), N); gl.enable(gl.SCISSOR_TEST); gl.scissor((tile % 2) * N / 2, (tile >> 1) * N / 2, N / 2, N / 2); draw(P.bake, bakeFb, N, N); gl.disable(gl.SCISSOR_TEST); gl.flush();
+}
+function bakeDone() { bind(0, gl.TEXTURE_2D_ARRAY, tA); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); bind(1, gl.TEXTURE_2D_ARRAY, tB); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); setScene(); }
+
+/* ---------- What is inside the leaf ---------- */
+function setScene() {
+  let s = 7; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const c = [[4, -3, -14.3]], R = [[22, 19, 17]];
+  for (let tries = 0; c.length < 14 && tries < 20000; tries++) {
+    const k = c.length, near = k < 7, rad = [13 + r() * 9, 13 + r() * 9, 12 + r() * 8], a = r() * 6.28, d = near ? 26 + r() * 22 : r() * 95, p = [Math.cos(a) * d, Math.sin(a) * d, near ? -26 + r() * 34 : -95 + r() * 60];
+    if (p[2] + rad[2] > 34 || (p[2] + rad[2] > -2 && d - Math.max(rad[0], rad[1]) < 7)) continue;
+    if (c.every((o, i) => Math.hypot(...o.map((v, j) => (v - p[j]) / (R[i][j] + rad[j]))) > 1.0)) { c.push(p); R.push(rad); }
+  }
+  while (c.length < 14) { c.push([0, 0, -900 - c.length * 50]); R.push([1, 1, 1]); }
+  const Q = Array.from({ length: 52 }, (_, i) => { const z = 1 - (2 * i + 1) / 52, a = i * 2.39996 + r() * .5, m = Math.sqrt(1 - z * z); return [Math.cos(a) * m, Math.sin(a) * m, z]; });
+  const G = [[0, 0, 0, .25]], H = [.30];
+  for (let t = 0; G.length < 40 && t < 9000; t++) { const rad = .17 + r() * .11, x = (r() * 2 - 1) * 2.8, y = (r() * 2 - 1) * 2.2, h = .10 + r() * .26, z = (r() - .5) * 1.0, e = Math.hypot((Math.abs(x) + rad) / 2.9, (Math.abs(y) + rad) / 2.28, (Math.abs(z) + h) / 1.04); if (e < 1 && G.every((g, i) => Math.hypot(g[0] - x, g[1] - y) > g[3] + rad + .05 || Math.abs(g[2] - z) > H[i] + h + .06)) { G.push([x, y, z, rad]); H.push(h); } }
+  while (G.length < 40) { G.push([99, 99, 0, .01]); H.push(.01); }
+  const drops = []; for (let t = 0; drops.length < 14 && t < 5000; t++) { const a = r() * 6.28, d = 1.2e-3 + r() ** 1.4 * 9e-3, rad = (.16 + r() ** 3 * 1.0) * 1e-3, x = Math.cos(a) * d, y = Math.sin(a) * d; if (d > rad + 1.1e-3 && drops.every(o => Math.hypot(o[0] - x, o[1] - y) > o[3] + rad + 1e-4)) drops.push([x, y, 0, rad]); }
+  gl.useProgram(P.scene.p); const u = P.scene.u; gl.uniform3fv(u('C'), c.flat()); gl.uniform3fv(u('R'), R.flat()); gl.uniform3fv(u('Q'), Q.flat()); gl.uniform4fv(u('G'), G.flat()); gl.uniform1fv(u('Gh'), H); gl.uniform4fv(u('DR'), drops.flat());
+}
+
+/* ---------- Camera: always falling towards the same point ---------- */
+const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const curve = (pts, x) => { for (let i = 1; i < pts.length; i++) if (x >= pts[i][0]) { const [a, va] = pts[i - 1], [b, vb] = pts[i]; return vb + (va - vb) * ss(b, a, x); } return pts.at(-1)[1]; };
+const L10 = Math.LN10, TILT = [[-.5, .62], [-1.3, .80], [-2.2, .88], [-3.2, .72], [-3.75, .34], [-4.05, .02], [-4.85, .03], [-5.2, .30], [-5.72, 1.12]], SPIN = [[-.5, -1.9], [-2.2, -1.45], [-3.8, -1.1], [-5.8, -.55]], TANF = Math.tan(20 * Math.PI / 180), HS = 46e-6;
+function camera(d) {
+  const e = Math.log(d) / L10, th = curve(TILT, e), ph = curve(SPIN, e), lift = HS * ss(Math.log(3.2e-5), Math.log(1.1e-4), Math.log(d)), dir = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], ro = [dir[0] * d, dir[1] * d, lift + dir[2] * d], z = dir.map(v => -v);
+  const up = [Math.cos(ph + Math.PI) , Math.sin(ph + Math.PI), 0], k = up[0] * z[0] + up[1] * z[1]; let y = up.map((v, i) => v - z[i] * k); const m = Math.hypot(...y); y = y.map(v => v / m); const x = [z[1] * y[2] - z[2] * y[1], z[2] * y[0] - z[0] * y[2], z[0] * y[1] - z[1] * y[0]];
+  return { ro, x, y, z };
+}
+function size() {
+  const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.max(2, Math.round(innerWidth * dpr)), h = Math.max(2, Math.round(innerHeight * dpr)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const k = Math.min(1, Math.sqrt(2.1e6 / (w * h))) * scale, sw = Math.round(w * k), sh = Math.round(h * k); if (T.w === sw && T.h === sh) return;
+  for (const o of [T.scene, T.a, T.b, T.dof]) if (o) { gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); }
+  T = { w: sw, h: sh, scene: target(sw, sh), a: target(sw, sh), b: target(sw, sh), dof: target(sw, sh, true) }; still = 0;
+}
+function render() {
+  size(); const d = Math.exp(D), c = camera(d), { w, h } = T; still++; const seed = Math.random();
+  const s = P.scene; gl.useProgram(s.p); bind(0, gl.TEXTURE_2D_ARRAY, tA); bind(1, gl.TEXTURE_2D_ARRAY, tB); gl.uniform1i(s.u('tA'), 0); gl.uniform1i(s.u('tB'), 1);
+  gl.uniform2f(s.u('uRes'), w, h); gl.uniform2f(s.u('uJit'), still > 1 ? Math.random() - .5 : 0, still > 1 ? Math.random() - .5 : 0); gl.uniform3fv(s.u('uRo'), c.ro); gl.uniform3fv(s.u('uX'), c.x); gl.uniform3fv(s.u('uY'), c.y); gl.uniform3fv(s.u('uZ'), c.z);
+  gl.uniform1f(s.u('uD'), d); gl.uniform1f(s.u('uTan'), TANF); gl.uniform1f(s.u('uN'), N); gl.uniform1f(s.u('uFocus'), d); gl.uniform1f(s.u('uSeed'), still > 1 ? seed : .5); gl.uniform1f(s.u('uAp'), 1.25);
+  draw(s, T.scene.f, w, h);
+  const k = P.acc; gl.useProgram(k.p); bind(0, gl.TEXTURE_2D, T.scene.t); bind(1, gl.TEXTURE_2D, T.a.t); gl.uniform1i(k.u('t0'), 0); gl.uniform1i(k.u('t1'), 1); gl.uniform1f(k.u('uK'), 1 / Math.min(still, 48)); draw(k, T.b.f, w, h); [T.a, T.b] = [T.b, T.a];
+  const f = P.dof; gl.useProgram(f.p); bind(0, gl.TEXTURE_2D, T.a.t); gl.uniform1i(f.u('t0'), 0); gl.uniform2f(f.u('uRes'), w, h); gl.uniform1f(f.u('uMax'), .027); draw(f, T.dof.f, w, h); bind(0, gl.TEXTURE_2D, T.dof.t); gl.generateMipmap(gl.TEXTURE_2D);
+  const g = P.grade; gl.useProgram(g.p); gl.uniform1i(g.u('t0'), 0); gl.uniform1f(g.u('uSeed'), seed); gl.uniform1f(g.u('uExp'), 1); gl.uniform2f(g.u('uRes'), w, h); draw(g, null, canvas.width, canvas.height);
+}
+
+/* ---------- Words, scale bar, controls ---------- */
+let stop = -1;
+function labels() {
+  const d = Math.exp(D); let i = 0; for (let k = 1; k < STOPS.length; k++) if (d < Math.sqrt(STOPS[k - 1][0] * STOPS[k][0])) i = k;
+  if (i !== stop) { stop = i; $('cap').firstChild.textContent = STOPS[i][1]; $('cap').lastChild.textContent = STOPS[i][2]; }
+  const perPx = 2 * d * TANF / innerHeight, raw = perPx * Math.min(190, innerWidth * .3), p10 = 10 ** Math.floor(Math.log10(raw)), v = [5, 2, 1].find(m => m * p10 <= raw) * p10, [n, u] = v >= .0099 ? [v * 100, 'cm'] : v >= .00099 ? [v * 1e3, 'mm'] : v >= .99e-6 ? [v * 1e6, 'µm'] : [v * 1e9, 'nm'];
+  $('scale').firstChild.textContent = `${Math.round(n * 10) / 10} ${u}`; $('bar').style.width = v / perPx + 'px'; $('pos').value = (TOP - D) / (TOP - END); $('pos').setAttribute('aria-valuetext', STOPS[i][1]);
+}
+const clamp = v => Math.min(TOP, Math.max(END, v));
+function setPlay(on) { playing = on; if (on && goal <= END + .01) { goal = D = TOP; } $('play').textContent = on ? 'Pause' : 'Play'; }
+const move = dv => { setPlay(false); goal = clamp(goal + dv); };
+$('play').onclick = () => setPlay(!playing);
+$('pos').oninput = e => { setPlay(false); goal = TOP - e.target.value * (TOP - END); };
+canvas.addEventListener('wheel', e => { e.preventDefault(); move(Math.max(-90, Math.min(90, e.deltaY)) * .0022); }, { passive: false });
+canvas.addEventListener('webglcontextlost', () => { $('msg').textContent = 'The graphics card stopped this view. Reload the page to start again.'; $('msg').classList.remove('gone'); });
+const pts = new Map(); let gap = 0;
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); gap = 0; };
+canvas.onpointermove = e => { const o = pts.get(e.pointerId); if (!o) return; pts.set(e.pointerId, e); if (pts.size === 1) move((o.clientY - e.clientY) * .006); else { const [a, b] = [...pts.values()], g = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (gap) move(Math.log(gap / g)); gap = g; } };
+canvas.onpointerup = canvas.onpointercancel = e => { pts.delete(e.pointerId); gap = 0; };
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.key !== ' ') return; if (e.key === 'ArrowUp') move(-.25); else if (e.key === 'ArrowDown') move(.25); else if (e.key === ' ' && e.target.id !== 'play') { e.preventDefault(); setPlay(!playing); } });
+function tick(now) {
+  const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
+  if (playing) { goal = clamp(goal - dt * (TOP - END) / 42); if (goal <= END) setPlay(false); }
+  const old = D; D += (goal - D) * (calm ? 1 : 1 - Math.exp(-dt * 6)); if (Math.abs(goal - D) < 1e-4) D = goal; if (D !== old) still = 0;
+  // drop resolution on slow machines, never while the tab is in the background
+  if (!document.hidden && !q.has('scale') && dt > 0) { slow = slow * .92 + dt * .08; if (++frames > 40) { if (slow > .036 && scale > .5) { scale *= .85; frames = 0; } else if (slow < .018 && scale < 1 && still) { scale = Math.min(1, scale * 1.1); frames = 0; } } }
+  if (still < 48 || T.w === undefined || canvas.width !== Math.round(innerWidth * Math.min(devicePixelRatio || 1, 2)) || canvas.height !== Math.round(innerHeight * Math.min(devicePixelRatio || 1, 2))) render(); if (D !== old || stop < 0) labels();
+  requestAnimationFrame(tick);
+}
+async function start() {
+  try { const tc = performance.now(); await bakeSetup(); const t0 = performance.now(); window.compileMs = t0 - tc; for (let i = 0; i < 7; i++) for (let k = 0; k < 4; k++) { bakeTile(i, k); if (k === 3) { $('msg').textContent = `Growing the leaf... ${Math.round((i + 1) / 7 * 100)}%`; await new Promise(r => setTimeout(r)); } } bakeDone(); window.bakeMs = performance.now() - t0; }
+  catch (e) { console.error(e); $('msg').textContent = 'This view needs a browser and graphics card with WebGL 2. Try a recent Chrome, Edge, Firefox or Safari.'; return; }
+  const at = +location.hash.slice(1); if (at > 0) goal = D = clamp(Math.log(at)); ready = true; labels(); $('msg').classList.add('gone'); requestAnimationFrame(tick); if (!at && !calm) setTimeout(() => setPlay(true), 1200);
+}
+start();
+</script>
+</body>
+</html>

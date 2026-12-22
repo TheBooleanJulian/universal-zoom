@@ -23,6 +23,8 @@ Open `index.html` in a browser. No install, no build step. It works offline apar
 
 **Links for lessons:** every object has its own address, such as `index.html#rbc`. The chip dive is `index.html#inside-a-chip`.
 
+**Into a leaf (prototype):** `leaf.html` is one continuous 3D zoom from a rain tree leaf, through an open pore, to the membrane stacks inside a chloroplast. It is drawn live with WebGL 2, with no images or libraries. `leaf.html#0.0004` starts at a camera distance in metres; add `?scale=0.5` to force a lower resolution. The shapes and sizes are modelled on typical published values, not scanned from a real leaf.
+
 ## Accuracy
 
 - Objects are drawn at true relative size. A size is the longest dimension unless the note says otherwise.
